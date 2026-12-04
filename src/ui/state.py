@@ -62,6 +62,7 @@ class SharedState:
     analysis_enabled: bool = True                # SPACE master pause (auto only)
     preview: Dict = field(default_factory=dict)  # live coverage guidance (Phase 8)
     skipped_duplicates: int = 0                  # auto jobs skipped as duplicates
+    refused_switch: int = 0                      # captures refused mid objective-switch (§17/§23)
     pending_superseded: int = 0
     requested_fields: int = 0
 
@@ -96,6 +97,10 @@ class SharedState:
 
     # high-mag exploration (Phase 13): containment + pose vs frozen survey
     exploration: Dict = field(default_factory=dict)
+
+    # live map pose (2026-12-03 one-map repair): written every frame by the
+    # capture worker from LivePoseTracker.snapshot(); polled by the GUI
+    live_pose: Dict = field(default_factory=dict)
 
     # session bookkeeping
     session_dir: Optional[str] = None
@@ -153,10 +158,22 @@ class SharedState:
                 "view_job_id": self.view_job_id,
                 "source_error": self.source_error,
                 "exploration": dict(self.exploration),
+                "live_pose": dict(self.live_pose),
             }
 
+    def set_live_pose(self, snapshot: Dict) -> None:
+        with self.lock:
+            self.live_pose = snapshot
+
+    def live_pose_snapshot(self) -> Dict:
+        with self.lock:
+            return dict(self.live_pose)
+
     def set_frame(self, frame: np.ndarray, seq: int, capture_fps: float,
-                  motion: dict) -> None:
+                  motion: dict, live: Optional[Dict] = None) -> None:
+        """Capture worker: publish one frame. ``live`` (LivePoseTracker
+        snapshot) is stored under the SAME lock, so the GUI never pairs a
+        frame with the pose of a different frame."""
         with self.lock:
             self.frame_bgr = frame
             self.frame_seq = seq
@@ -171,6 +188,8 @@ class SharedState:
             self.brightness = motion["brightness"]
             self.screen_result = motion["screen_result"]
             self.screen_occupancy = motion.get("screen_occupancy", 0.0)
+            if live is not None:
+                self.live_pose = live
 
     def current_cum(self) -> float:
         with self.lock:

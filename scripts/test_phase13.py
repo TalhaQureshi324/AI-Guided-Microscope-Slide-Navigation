@@ -7,6 +7,7 @@ Exits non-zero on the first failed assertion.
 
 from __future__ import annotations
 
+import copy
 import math
 import sys
 import tempfile
@@ -140,9 +141,32 @@ def test_containment(ref: SurveyReference):
     dot = g[0] * to_nearest[0] / n + g[1] * to_nearest[1] / n
     assert dot > 0.999, "guidance vector must point toward the monolayer"
     assert g[1] > 0, "nearest monolayer is below - guidance y must be positive"
-    # micron reporting consistent with ppm
-    assert abs(res["dist_um"] - n * ref.ppm) < 0.5
-    print(f"  containment OK (inside/near {res['dist_um']}um/outside + guidance)")
+    # micron reporting: um = px / pixels_per_micron (spec §31; ppm 1.0 here)
+    assert abs(res["dist_um"] - n / ref.ppm) < 0.5
+    # a 4 px/um reference must report a QUARTER of the microns for the same
+    # geometry (the old to_um multiplied: 400 px read as 1600 um instead of 100)
+    cfg4 = copy.deepcopy(CFG)
+    cfg4["survey"]["reference_objective"] = "40x"
+    cfg4["survey"]["objectives"] = {
+        "40x": {"pixels_per_micron": 4.0, "source": "estimated"},
+        "100x": {"pixels_per_micron": 9.8, "source": "measured"}}
+    exp4 = ExplorationManager(cfg4)
+    exp4.finalize(build_survey_map(), mosaic=None,
+                  out_dir=Path(tempfile.mkdtemp(prefix="ph13_ppm4_")))
+    ref4 = exp4.survey
+    assert abs(ref4.ppm - 4.0) < 1e-9
+    assert abs(ref4.to_um((400.0, 0.0))[0] - 100.0) < 1e-9, "SurveyReference must DIVIDE"
+    assert abs(ref4.to_px((100.0, 0.0))[0] - 400.0) < 1e-9
+    g4 = np.argwhere(ref4.monolayer_mask)
+    r4, c4 = g4[g4[:, 0].argmin()]
+    top4 = (ref4.origin_x + (c4 + 0.5) * ref4.cell,
+            ref4.origin_y + (r4 + 0.5) * ref4.cell)
+    res4 = containment((top4[0], top4[1] - 400.0), ref4, near_edge_um=120.0)
+    assert abs(res4["dist_um"] - 100.0) < 0.6, res4        # 400 px / 4 px-per-um
+    fov_w, fov_h = ref4.field_of_view_um("100x", 800, 448, cfg4)
+    assert abs(fov_w - 800 / 9.8) < 1e-6 and abs(fov_h - 448 / 9.8) < 1e-6
+    print(f"  containment OK (inside/near {res['dist_um']}um/outside + guidance; "
+          f"ppm 4: 400 px = {res4['dist_um']:.1f} um)")
 
 
 def test_revisit_points(ref: SurveyReference):
@@ -220,77 +244,79 @@ def cv2_resize4x(img):
 
 
 def test_exploration_transform():
-    """§4: high-mag chain delta scaled by the calibration ratio into survey
-    coordinates + §5 containment + frozen map untouched."""
+    """§4 (one-map repair, 2026-12-03): a high-mag capture is placed at its
+    CAPTURE-TIME live pose in the dedicated exploration layer (objective ratio
+    applied exactly once); the frozen map is never modified; containment uses
+    the full footprint; a failed relocate assumes no pose."""
+    from src.live.live_pose import LivePoseTracker
+    from src.live.region import (C_EDGE, C_FULL, C_OUTSIDE, C_UNKNOWN,
+                                 ContainmentTracker, RegionMask)
     sm = build_survey_map()
     exp = ExplorationManager(CFG)
     tmp = Path(tempfile.mkdtemp(prefix="ph13_transform_"))
     exp.finalize(sm, mosaic=None, out_dir=tmp / "survey_final")
+    pose = LivePoseTracker(CFG)
+    pose.set_frame_size(800, 448)
+    exp.attach_pose(pose)
     exp.set_active_objective("40x")
     assert exp.high_mag_active(), "40x must activate exploration mode"
-    exp.set_anchor(400.0, 300.0, reason="test")
+    assert abs(exp.objective_scale("40x") - 0.25) < 1e-9     # 1.0 / 4.0, read ONCE
 
-    class StubChain:
-        def __init__(self, gx, gy, dx=80.0, dy=-40.0):
-            self.gx, self.gy, self.dx, self.dy = gx, gy, dx, dy
+    # anchor = the live position (operator / verification), then dead reckoning
+    pose.set_anchor((400.0, 300.0), cum=(0.0, 0.0), quality="VERIFIED", source="test")
+    pose.set_cum(80.0, 0.0)
+    x, y = pose.live_pose()
+    assert (x, y) == (480.0, 300.0), f"live = anchor + (cum - anchor_cum): {(x, y)}"
 
-        def register_field(self, job, frame):
-            # pretend the chain measured (dx, dy) high-mag px from its origin
-            return SimpleNamespace(global_x=self.gx + self.dx,
-                                   global_y=self.gy + self.dy,
-                                   state="REGISTRATION_GOOD", method="phase",
-                                   confidence=0.9, dx=self.dx, dy=self.dy,
-                                   ref_job_id=1, drift_warning=False)
+    live = ScanMap(CFG)
+    scale = exp.objective_scale("40x")
+    job = fake_job(99, x, y, 800, 448, 0.8, "MONOLAYER")
+    live.add_explore_field(job, x, y, 800 * scale, 448 * scale, objective="40x")
+    fps = live.explore_fields()
+    assert len(fps) == 1, "the capture belongs to the exploration layer"
+    assert abs(fps[0].w - 200.0) < 1e-6 and abs(fps[0].h - 112.0) < 1e-6, \
+        f"footprint must be camera x scale exactly once: {fps[0].w}x{fps[0].h}"
+    assert live.fields() == [], "the survey layer must stay empty"
 
-    exp._chain_origin = (1000.0, 2000.0)   # chain's first-field pose
-    exp._chain = StubChain(1000.0, 2000.0)
+    n_before = len(sm.fields())
+    mask_sum = int(exp.survey.monolayer_mask.sum())
+    region = RegionMask.from_survey(exp.survey)
+    ct = ContainmentTracker(CFG)
+    res = ct.update(region, (x - 100.0, y - 56.0, x + 100.0, y + 56.0), True)
+    assert res["inside_frac"] == 1.0 and res["state"] in (C_FULL, C_EDGE), res
+    inside_state = res["state"]
+    # far outside -> OUTSIDE with guidance back toward the mapped monolayer
+    res = ct.update(region, (1300.0, 244.0, 1500.0, 356.0), True)
+    assert res["state"] == C_OUTSIDE and res["guidance"] is not None, res
+    assert "MOVE" in res["hint"] and res["direction"], res
+    # an unknown position is REPORTED, never guessed
+    assert ct.update(region, None, False)["state"] == C_UNKNOWN
+    assert len(sm.fields()) == n_before, "frozen map must gain no fields"
+    assert int(exp.survey.monolayer_mask.sum()) == mask_sum, "frozen mask must be untouched"
 
-    st = SimpleNamespace(lock=threading.Lock(), exploration={})
-    job = fake_job(99, 0, 0, 100, 100, 0.8, "MONOLAYER")
-    job.frame = np.zeros((100, 100, 3), dtype=np.uint8)
-    job.features = {}
-    n_fields_before = len(sm.fields())
-    exp.process_field(job, st)
-
-    scale = 1.0 / 4.0                       # ref_ppm / high_ppm
-    expect_x = 400.0 + 80.0 * scale         # 420
-    expect_y = 300.0 - 40.0 * scale         # 290
-    assert abs(job.map_x - expect_x) < 1e-6 and abs(job.map_y - expect_y) < 1e-6, \
-        f"transform wrong: got ({job.map_x}, {job.map_y})"
-    assert st.exploration["state"] == INSIDE, \
-        f"(420, 290) is inside the monolayer cluster, got {st.exploration['state']}"
-    assert job.features["exploration_state"] == INSIDE
-    assert len(sm.fields()) == n_fields_before, "frozen map must gain no fields"
-    assert exp.survey.monolayer_mask.sum() > 0, "frozen mask must be untouched"
-
-    # far outside pose -> OUTSIDE with guidance
-    # chain delta +4000 high-mag px * 0.25 = +1000 scan px -> pose (1400, 300),
-    # far right of the monolayer cluster (green union ends near x=960)
-    exp.set_anchor(400.0, 300.0, reason="test-far")
-    exp._chain = StubChain(1000.0, 2000.0, dx=4000.0, dy=0.0)
-    exp._chain_origin = (1000.0, 2000.0)
-    job2 = fake_job(100, 0, 0, 100, 100, 0.8, "MONOLAYER")
-    job2.frame = np.zeros((100, 100, 3), dtype=np.uint8)
-    job2.features = {}
-    exp.process_field(job2, st)
-    assert st.exploration["state"] == OUTSIDE
-    assert st.exploration["guidance"] is not None
-    print(f"  exploration transform OK (pose ({job.map_x:.0f}, {job.map_y:.0f}) "
-          f"INSIDE; far pose OUTSIDE with guidance)")
-
-    # relocalization failure path: no mosaic in survey -> relocate returns None
-    hit = exp.relocate(np.zeros((100, 100, 3), dtype=np.uint8))
+    # relocate failure path: no mosaic in the survey -> None and NO pose assumed
+    before = pose.live_pose()
+    hit = exp.relocate(np.zeros((100, 100, 3), dtype=np.uint8), cum=(80.0, 0.0))
     assert hit is None, "no mosaic bundle -> relocate must refuse (no guess)"
+    assert pose.live_pose() == before and pose.snapshot()["anchor_quality"] == "VERIFIED"
+    print(f"  exploration transform OK (capture at the live pose ({x:.0f}, {y:.0f}), "
+          f"footprint {fps[0].w:.0f}x{fps[0].h:.0f} = camera x 0.25 once; {inside_state}; "
+          "far pose OUTSIDE with guidance; relocate failure keeps the pose)")
 
 
 def test_worker_accepts_exploration():
+    from src.live.live_pose import LivePoseTracker
     from src.ui.workers import FeatureWorker
     from src.ui.state import SharedState
     st = SharedState()
+    pose = LivePoseTracker(CFG)
     w = FeatureWorker("cpuT", st, CFG, jobmgr=None, maskq=None,
-                      exploration=ExplorationManager(CFG))
-    assert w.exploration is not None
-    print("  FeatureWorker exploration wiring OK")
+                      exploration=ExplorationManager(CFG), live_pose=pose)
+    assert w.exploration is not None and w.live_pose is pose
+    assert w._is_reference_job(SimpleNamespace(objective="10x")), "untagged/10x = survey"
+    assert w._is_reference_job(SimpleNamespace(objective="")), "legacy jobs are survey jobs"
+    assert not w._is_reference_job(SimpleNamespace(objective="40x")), "40x -> explore layer"
+    print("  FeatureWorker exploration wiring OK (40x jobs route to the explore layer)")
 
 
 def main() -> int:

@@ -16,14 +16,22 @@ Pipeline (spec §7/§9 - GPU/CPU parallelism instead of N full model copies):
     before increasing - VRAM 11 GB), runs only inference, hands the mask on.
   * FeatureWorker(s): CPU pool - morphology, spatial features, merge suspects
     (manual/detailed jobs), score, classification; temporal smoothing is fed
-    ONLY by fresh AUTO results (manual results never affect navigation state,
-    spec §28). Results belong to their captured snapshot (spec §15).
+    ONLY by fresh AUTO results of the reference objective (manual and high-mag
+    results never affect navigation state, spec §28). Results belong to their
+    captured snapshot (spec §15).
+  * LIVE POSE (2026-12-03 one-map repair): pipeline 1 (camera -> lightweight
+    movement tracking -> trusted live pose -> scan map, ``LivePoseTracker``)
+    never waits for pipeline 2 (Cellpose -> features -> classification). The
+    analysis side only hands the live pose TRUSTED anchors, and the GPU worker
+    BLOCKS while idle instead of spinning (the spin loop starved the camera
+    thread down to 3-7 fps on the 4-core i5-7400).
   * CUDA OOM is caught per job: job FAILED with the error, session intact,
     no infinite retries (spec §35).
 """
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 import queue
@@ -39,7 +47,8 @@ from src.analysis.cell_features import (
     flag_cells,
     measure_instances,
 )
-from src.live.controller import LiveFieldController
+from src.live.controller import FrameDecision, LiveFieldController
+from src.live.live_pose import S_WAIT, SWITCHING_STATES, LivePoseTracker
 from src.live.jobs import (
     AnalysisJob,
     JobManager,
@@ -101,7 +110,8 @@ def _apply_coverage(job, preview: Optional[Dict]) -> None:
 class CaptureWorker(threading.Thread):
     def __init__(self, source, state: SharedState, controller: LiveFieldController,
                  cfg: Dict, jobmgr: JobManager, session=None, scan_map=None,
-                 tracker=None, raster=None) -> None:
+                 tracker=None, raster=None, pose: Optional[LivePoseTracker] = None,
+                 exploration=None) -> None:
         super().__init__(name="capture", daemon=True)
         self.source = source
         self.state = state
@@ -112,6 +122,16 @@ class CaptureWorker(threading.Thread):
         self.scan_map = scan_map
         self.tracker = tracker   # Phase 7 poses for live coverage preview
         self.raster = raster     # Phase 12 raster navigation assistant
+        self.exploration = exploration   # switch-record bookkeeping (spec §16)
+        # THE live map pose (pipeline 1). The per-axis view convention
+        # (2026-12-02: only X is inverted on this optics) and the deadband live
+        # in the tracker; every displacement it returns is already in MAP px
+        # (reference objective) at the active objective's scale.
+        self.pose = pose if pose is not None else LivePoseTracker(cfg, _MOTION_WIDTH)
+        self._frame_wh = (0, 0)
+        self._last_scale = None
+        self._moving_thresh_base = float(cfg.get("moving_disp_thresh_px", 8.0))
+        self._last_decision: Optional[FrameDecision] = None
         self.motion = MotionEstimator(_MOTION_WIDTH)
         self.screen = FastScreen(
             work_width=cfg.get("fast_screen_work_width", 480),
@@ -215,6 +235,9 @@ class CaptureWorker(threading.Thread):
         st = self.state
         h, w = frame.shape[:2]
         self.native_width = w
+        if self._frame_wh != (w, h):
+            self._frame_wh = (w, h)
+            self.pose.set_frame_size(w, h)
 
         if self._threshold_scaled_for_width != w:
             base = float(self.cfg.get("motion_threshold_px", 240.0))
@@ -223,12 +246,19 @@ class CaptureWorker(threading.Thread):
             logger.info("motion threshold auto-scaled: %.0f px at width %d",
                         self.controller.motion_threshold_px, w)
 
+        # ---- pipeline 1: live movement tracking (never waits for analysis) --
+        # Measured against a STABLE short-term reference frame, confidence
+        # gated, deadbanded on the reference-relative displacement and scaled
+        # into MAP px (reference objective) exactly once - LivePoseTracker.
         small = self.motion.prep(frame)
-        dx = dy = disp = 0.0
-        if self._prev_small is not None:
-            dx, dy, _resp = self.motion.displacement(self._prev_small, small, w)
-            disp = float(math.hypot(dx, dy))
-        self._prev_small = small
+        step = self.pose.feed(seq, t_src, small, w, float(small.std()))
+        scale = self.pose.note_scale_change()
+        if scale != self._last_scale:
+            # the controller's per-frame MOVING threshold is configured in
+            # camera px: keep its physical meaning at every objective
+            self.controller.moving_disp_thresh_px = self._moving_thresh_base * scale
+            self._last_scale = scale
+        dx, dy, disp = step.dx, step.dy, step.disp          # MAP px
 
         sharp_small = float(
             cv2.Laplacian(small.astype(np.uint8), cv2.CV_64F).var()
@@ -249,21 +279,41 @@ class CaptureWorker(threading.Thread):
                 manual = True
                 st.manual_requests -= 1
 
-        decision = self.controller.update(
-            seq, t_src, dx, dy, disp, sharpness, force=force
-        )
+        if self.pose.is_switching() or self.pose.objective_state == S_WAIT:
+            # objective transition (spec §17): no field decisions until the
+            # operator confirms the new optics are in place
+            decision = self._last_decision
+        else:
+            decision = self.controller.update(
+                seq, t_src, dx, dy, disp, sharpness, force=force
+            )
+            self._last_decision = decision
 
+        if decision is None or self.pose.is_switching() \
+                or self.pose.objective_state == S_WAIT:
+            # a frame captured mid-transition belongs to NEITHER objective's
+            # view (spec §23): it must never enter either map layer
+            if manual or force or (decision is not None and decision.request_field):
+                with st.lock:
+                    st.refused_switch += 1
+                logger.info("capture refused: objective switch in progress")
+            manual = force = False
+
+        # ONE cumulative, in MAP px: jobs, staleness and the live pose read it
+        cx, cy, ct = self.controller.cumulative
+        self.pose.set_cum(cx, cy)
+        live = self.pose.snapshot()
         st.set_frame(frame, seq, self._fps_ema, {
-            "motion_state": decision.motion_state,
+            "motion_state": decision.motion_state if decision is not None else "MOVING",
             "disp_px": disp,
-            "cum_x": self.controller.cumulative[0],
-            "cum_y": self.controller.cumulative[1],
-            "cum_total": self.controller.cumulative[2],
+            "cum_x": cx,
+            "cum_y": cy,
+            "cum_total": ct,
             "sharpness": sharpness,
             "brightness": brightness,
             "screen_result": screen["fast_screen_result"],
             "screen_occupancy": screen["screen_occupancy"],
-        })
+        }, live=live)
 
         if self.state.recording:
             self._ensure_recording(w, h)
@@ -272,7 +322,8 @@ class CaptureWorker(threading.Thread):
 
         if self.session is not None and seq % 30 == 0:
             self.session.log_raw(seq, t_src, disp, sharpness, brightness,
-                                 decision.motion_state, screen["fast_screen_result"])
+                                 decision.motion_state if decision is not None else "-",
+                                 screen["fast_screen_result"])
 
         with st.lock:
             want_snapshot = st.snapshot_requests > 0
@@ -283,13 +334,13 @@ class CaptureWorker(threading.Thread):
             logger.info("snapshot saved (frame %d)", seq)
 
         # ---- job submission (spec §2/§3/§8) ------------------------------
-        cx, cy, ct = self.controller.cumulative
         off_x, off_y = (self.scan_map.current_offset()
                         if self.scan_map is not None else (0.0, 0.0))
 
         # ---- Phase 8: live coverage preview (every 5th frame, ~6 Hz) -----
+        # 40x survey only: a 100x frame never compares against 40x footprints
         preview = None
-        if seq % 5 == 0 and self.tracker is not None:
+        if seq % 5 == 0 and self.tracker is not None and scale == 1.0:
             preview = self.tracker.preview_coverage(frame, off_x, off_y,
                                                     self.scan_map)
             preview["dir_x"] = dx
@@ -310,7 +361,18 @@ class CaptureWorker(threading.Thread):
             screen_result=screen["fast_screen_result"],
             screen_occupancy=screen["screen_occupancy"],
             sharpness=sharpness, brightness=brightness,
+            # capture-time facts (spec §16/§23): where the live FOV was and in
+            # which objective session - a delayed worker never re-bases them
+            map_x=float(live.get("x", cx + off_x)),
+            map_y=float(live.get("y", cy + off_y)),
+            objective=str(live.get("objective", "")),
+            objective_session=int(live.get("session", 0)),
+            pose_generation=int(live.get("generation", 0)),
+            pose_quality=(str(live.get("anchor_quality", "")) if live.get("valid", True)
+                          else "LOST"),
         )
+        if self.jobmgr is None:
+            return                      # view-only: no analysis pipeline
         if manual:
             job = self.jobmgr.submit("MANUAL", frame, seq, t_src,
                                      reason="MANUAL_CAPTURE", **base_meta)
@@ -322,14 +384,14 @@ class CaptureWorker(threading.Thread):
 
         if force:
             job = self.jobmgr.submit(
-                "FORCED", frame, seq, t_src, map_x=cx + off_x, map_y=cy + off_y,
-                reason="FORCED_A", **base_meta)
+                "FORCED", frame, seq, t_src, reason="FORCED_A", **base_meta)
             if job is not None:
                 logger.info("forced job #%d queued (f%d)", job.job_id, seq)
             return
 
         auto_on = st.analysis_enabled and st.auto_analysis_enabled
-        if decision.request_field and auto_on:
+        if decision is not None and decision.request_field and auto_on \
+                and self.pose.accepts_auto():
             hybrid = self.cfg.get("cellpose_mode", "benchmark") == "hybrid"
             if hybrid and screen["fast_screen_result"] != "UNCERTAIN":
                 return  # Mode B: screening already decided - skip inference
@@ -345,8 +407,7 @@ class CaptureWorker(threading.Thread):
                             "(duplicate)", seq, preview.get("overlap_total_pct", 0) * 100)
                 return
             job = self.jobmgr.submit(
-                "AUTO", frame, seq, t_src, map_x=cx + off_x, map_y=cy + off_y,
-                reason=decision.request_reason, **base_meta)
+                "AUTO", frame, seq, t_src, reason=decision.request_reason, **base_meta)
             if job is not None:
                 logger.debug("auto job #%d queued (f%d, %s)",
                              job.job_id, seq, decision.request_reason)
@@ -435,7 +496,9 @@ class GPUWorker(threading.Thread):
         st.cellpose_state = CELLPOSE_IDLE
 
         while not st.quit_event.is_set():
-            job = self.jobmgr.take_next()
+            # BLOCK while idle (2026-12-03): the former tight poll loop spun
+            # at 100% of a core and starved the camera / feature / GUI threads
+            job = self.jobmgr.take_next(timeout=0.25)
             if job is None:
                 continue
             if not st.analysis_enabled:
@@ -511,7 +574,8 @@ class FeatureWorker(threading.Thread):
                  jobmgr: JobManager, maskq: _MaskQueue, session=None,
                  smoother: Optional[TemporalSmoother] = None,
                  scan_map=None, nav_machine=None, tracker=None,
-                 mosaic=None, exploration=None, order_gate=None) -> None:
+                 mosaic=None, exploration=None, order_gate=None,
+                 live_pose=None) -> None:
         super().__init__(name=worker_id, daemon=True)
         self.worker_id = worker_id
         self.state = state
@@ -525,6 +589,8 @@ class FeatureWorker(threading.Thread):
         self.mosaic = mosaic            # shared Phase 9 RGB mosaic builder
         self.exploration = exploration  # Phase 13 high-mag exploration
         self.order_gate = order_gate    # capture-order spatial commit gate
+        self.live_pose = live_pose      # the ONE live map pose (anchors only)
+
         self.smoother = smoother or TemporalSmoother(
             alpha=cfg.get("temporal_alpha", 0.4),
             window=cfg.get("temporal_window", 5),
@@ -601,7 +667,7 @@ class FeatureWorker(threading.Thread):
 
         # ---- freshness: only AUTO results drive the live field (spec §15/§16)
         stale, stale_reason = False, ""
-        if job.priority == "AUTO":
+        if job.priority == "AUTO" and self._is_reference_job(job):
             now = time.perf_counter()
             net_x, net_y = st.current_net()
             stale = job.is_stale(net_x, net_y, now,
@@ -613,7 +679,9 @@ class FeatureWorker(threading.Thread):
             else:
                 smoothed_score, smoothed_class = self.smoother.update(score, raw_class)
         else:
-            smoothed_score = smoothed_class = None  # manual: field-local result only
+            # manual or high-mag capture: field-local result only (40x
+            # thresholds never feed the smoother from a 100x field)
+            smoothed_score = smoothed_class = None
 
         overlay_layer, id_layer = build_result_layers(labels, rows, debug_ids=True)
 
@@ -650,16 +718,9 @@ class FeatureWorker(threading.Thread):
     def _commit_spatial(self, job: AnalysisJob, st: SharedState) -> None:
         """Registration -> global pose -> coverage -> mosaic -> scan map,
         serialized in capture order by the spatial order gate."""
-        # ---- Phase 13: high-mag exploration path --------------------------
-        # survey frozen + non-reference objective: pose = anchor + calibrated
-        # chain delta (§4), containment vs the frozen monolayer mask (§5).
-        # NEVER chain-registers into the low-mag survey or feeds the nav
-        # machine / map / mosaic - the frozen reference stays untouched (§1).
-        if self.exploration is not None and self.exploration.should_handle():
-            self.exploration.process_field(job, st)
-            logger_a.info("exploration job #%d [%s] %s", job.job_id,
-                          job.features.get("exploration_state", "?"),
-                          job.features.get("exploration_pose_um", ""))
+        if not self._is_reference_job(job):
+            # 100x (non-reference) capture: same map, dedicated explore layer
+            self._commit_explore_field(job, st)
             return
 
         # ---- Phase 7: register the field into the global slide frame ------
@@ -673,6 +734,7 @@ class FeatureWorker(threading.Thread):
             job.reg_dx, job.reg_dy = round(reg.dx, 1), round(reg.dy, 1)
             job.reg_ref_job_id = reg.ref_job_id if reg.ref_job_id is not None else -1
             job.drift_warning = reg.drift_warning
+            job.provisional = bool(getattr(reg, "provisional", False))
             if reg.drift_warning:
                 logger_a.warning("POSE_DRIFT_WARNING at job #%d: chained pose "
                                  "disagrees with map snap (f%d)", job.job_id, job.frame_idx)
@@ -680,7 +742,8 @@ class FeatureWorker(threading.Thread):
                           "-> global (%.0f,%.0f)%s",
                           job.job_id, reg.state, reg.method, reg.confidence,
                           reg.dx, reg.dy, reg.global_x, reg.global_y,
-                          " | DRIFT" if reg.drift_warning else "")
+                          " | DRIFT" if reg.drift_warning else
+                          " | PROVISIONAL" if job.provisional else "")
 
         # ---- Phase 8: coverage metrics for the accepted field ------------
         if self.scan_map is not None:
@@ -710,19 +773,27 @@ class FeatureWorker(threading.Thread):
             job.features["new_coverage_pct"] = rep.new_coverage_pct
             job.features["duplicate_pct"] = rep.duplicate_pct
 
-        registered_ok = reg is not None and reg.state != "REGISTRATION_FAILED"
+        provisional = bool(job.provisional)
+        placed = reg is not None and reg.state != "REGISTRATION_FAILED"
+        trusted = placed and not provisional
 
         # ---- Phase 9: blend accepted fields into the RGB mosaic ----------
         # semantic colors never enter the RGB canvas; failed registrations
-        # are excluded (blending trusts registration quality, spec §5)
-        if self.mosaic is not None and registered_ok and job.score is not None:
+        # are excluded (blending trusts registration quality, spec §5).
+        # PROVISIONAL (cumulative-fallback) placements are kept out of the
+        # trusted mosaic until a later registration verifies them (spec §32).
+        fallback_ok = bool((self.cfg.get("registration", {}) or {})
+                           .get("fallback_into_mosaic", False))
+        if (self.mosaic is not None and placed and job.score is not None
+                and (trusted or fallback_ok)):
             self.mosaic.place(job.frame, job.map_x, job.map_y,
                               confidence=max(0.15, job.reg_confidence),
                               job_id=job.job_id)
 
         # ---- persistent scan map (Phase 1) + monolayer evidence layer (Phase 3)
-        # UNREGISTERED fields never enter the trusted map (spec §10)
-        if self.scan_map is not None and job.score is not None and registered_ok:
+        # Placed fields enter the map (provisional ones flagged, dashed);
+        # featureless / failed frames never do (spec §10).
+        if self.scan_map is not None and job.score is not None and placed:
             source_image = f"keyframes/job_{job.job_id:04d}_f{job.frame_idx:06d}.jpg"
             self.scan_map.add_field(job, source_image=source_image)
             ml_summary = self.scan_map.update_monolayer_layer(
@@ -735,6 +806,23 @@ class FeatureWorker(threading.Thread):
                 logger_a.info("monolayer layer: %s", ml_summary)
             if self.session is not None:
                 self.session.save_scan_map(self.scan_map)
+
+        # ---- one live pose: a TRUSTED registration re-anchors it (§7/§23) --
+        # anchor = (registered pose, capture-time cumulative): every movement
+        # measured since the capture is kept, and a job from another objective
+        # session / reset generation can never touch the current pose.
+        if (reg is not None and reg.state == "REGISTRATION_GOOD"
+                and self.live_pose is not None
+                and getattr(job, "objective_session", 0) == self.live_pose.session
+                and getattr(job, "pose_generation", 0) == self.live_pose.generation):
+            corr = self.live_pose.set_anchor(
+                (reg.global_x, reg.global_y),
+                cum=(job.cumulative_x, job.cumulative_y),
+                quality="REGISTERED", source=f"job #{job.job_id} {reg.method}")
+            if math.hypot(*corr) >= 40.0:
+                logger_a.warning("live pose corrected by (%.0f, %.0f) px from "
+                                 "job #%d registration", corr[0], corr[1], job.job_id)
+            self._try_promote_provisional(job, reg)
         if reg is not None:
             job.features["reg_state"] = reg.state
             job.features["reg_method"] = reg.method
@@ -742,6 +830,7 @@ class FeatureWorker(threading.Thread):
             job.features["reg_dx"] = round(reg.dx, 1)
             job.features["reg_dy"] = round(reg.dy, 1)
             job.features["screen_gross_thick"] = job.features.get("screen_gross_thick", False)
+            job.features["provisional"] = bool(job.provisional)
 
         if job.priority == "AUTO" and not job.stale:
             # navigation state machine: fresh AUTO results only (spec Phase 2)
@@ -783,3 +872,110 @@ class FeatureWorker(threading.Thread):
         if self.session is not None:
             self.session.log_accepted(job)
             self.session.save_field_artifacts(job, job.frame)
+
+    # ------------------------------------------------------------------
+    def _is_reference_job(self, job) -> bool:
+        """A job belongs to the 40x survey when it was captured with the
+        reference objective (jobs without a tag predate the one-map work)."""
+        if self.live_pose is None:
+            return True
+        return (getattr(job, "objective", "") or self.live_pose.reference) \
+            == self.live_pose.reference
+
+    def _commit_explore_field(self, job: AnalysisJob, st: SharedState) -> None:
+        """High-magnification capture (spec §13/§22/§29): recorded on the SAME
+        map in the dedicated exploration layer at its CAPTURE-TIME live pose,
+        scaled by the objective ratio exactly once. It never enters the 40x
+        survey footprints, the RGB mosaic, the monolayer evidence layer or the
+        navigation state machine, and it never re-bases the live pose."""
+        scale = (self.exploration.objective_scale(getattr(job, "objective", None))
+                 if self.exploration is not None else 1.0)
+        x, y = float(job.map_x), float(job.map_y)
+        w_map = job.frame.shape[1] * scale
+        h_map = job.frame.shape[0] * scale
+        quality = str(getattr(job, "pose_quality", "") or "")
+        if quality == "ESTIMATED" and self.live_pose is not None:
+            # spec §7/§23: the anchor of THIS session was verified after the
+            # capture (post-switch verification / RELOCATE) - place the capture
+            # with the unified formula on its own capture-time cumulative
+            anc = self.live_pose.anchor
+            if (anc["quality"] in ("VERIFIED", "REGISTERED")
+                    and job.objective_session == anc["session"]
+                    and job.pose_generation == anc["generation"]):
+                x, y = self.live_pose.pose_at((job.cumulative_x, job.cumulative_y))
+                quality = anc["quality"]
+                job.map_x, job.map_y = x, y
+                job.pose_quality = quality
+        job.provisional = quality in ("", "LOST", "NONE")
+        job.reg_state = "LIVE_POSE" if not job.provisional else "LIVE_POSE_UNVERIFIED"
+        job.reg_method = f"live pose ({quality or 'n/a'})"
+        job.reg_confidence = 0.9 if quality == "VERIFIED" else (
+            0.6 if quality == "REGISTERED" else (0.3 if not job.provisional else 0.1))
+        job.features["reg_state"] = job.reg_state
+        job.features["reg_method"] = job.reg_method
+        job.features["reg_confidence"] = round(job.reg_confidence, 3)
+        job.features["provisional"] = bool(job.provisional)
+        job.features["objective"] = str(getattr(job, "objective", ""))
+        job.features["map_pose"] = [round(x, 1), round(y, 1)]
+        state_txt = "EXPLORED (live pose)" if not job.provisional \
+            else "EXPLORED (unverified pose)"
+        job.features["exploration_state"] = state_txt
+        if self.scan_map is not None and job.labels is not None and job.score is not None:
+            self.scan_map.add_explore_field(
+                job, x, y, w_map, h_map, objective=str(getattr(job, "objective", "")),
+                source_image=f"keyframes/job_{job.job_id:04d}_f{job.frame_idx:06d}.jpg",
+                analyzed=True)
+            if self.session is not None:
+                self.session.save_scan_map(self.scan_map)
+        if self.exploration is not None:
+            self.exploration.log_event(
+                "field", job_id=job.job_id, objective=str(getattr(job, "objective", "")),
+                x_scan=round(x, 1), y_scan=round(y, 1), state=state_txt,
+                dist_um="", raw_class=job.raw_class or "",
+                score=(round(job.score, 3) if job.score is not None else ""),
+                reg_state=job.reg_state)
+        with st.lock:
+            st.exploration = {"pose_scan": (round(x, 1), round(y, 1)),
+                              "objective": str(getattr(job, "objective", "")),
+                              "state": state_txt, "provisional": bool(job.provisional)}
+        if job.priority == "AUTO":
+            st.publish_auto_result(job)
+        else:
+            st.publish_manual_result(job)
+        logger_a.info("exploration job #%d [%s] %s (%.0f x %.0f map px) at (%.0f, %.0f)",
+                      job.job_id, getattr(job, "objective", "?"), state_txt,
+                      w_map, h_map, x, y)
+        if self.session is not None:
+            self.session.log_accepted(job)
+            self.session.save_field_artifacts(job, job.frame)
+
+    def _try_promote_provisional(self, job: AnalysisJob, reg) -> None:
+        """Spec §32: a freshly GOOD-registered frame re-measures every
+        cumulative-fallback field; verified ones join the trusted map/mosaic."""
+        if self.tracker is None or self.scan_map is None:
+            return
+        try:
+            hits = self.tracker.promote_provisional(job.frame, job.job_id)
+        except Exception as exc:  # noqa: BLE001 - never fail a commit on this
+            logger_a.warning("provisional promotion failed: %s", exc)
+            return
+        for hit in hits:
+            self.scan_map.promote_field(hit["job_id"], hit["x"], hit["y"],
+                                        "REGISTRATION_GOOD", "MAP_FIELD_SNAP_PROMO",
+                                        hit["confidence"])
+            pj = self.jobmgr.all_jobs.get(hit["job_id"]) if self.jobmgr else None
+            if pj is not None:
+                pj.provisional = False
+                pj.map_x, pj.map_y = hit["x"], hit["y"]
+                pj.reg_state, pj.reg_method = "REGISTRATION_GOOD", "MAP_FIELD_SNAP_PROMO"
+                pj.reg_confidence = hit["confidence"]
+                if (self.mosaic is not None and getattr(pj, "frame", None) is not None
+                        and pj.score is not None):
+                    self.mosaic.place(pj.frame, hit["x"], hit["y"],
+                                      confidence=max(0.15, hit["confidence"]),
+                                      job_id=pj.job_id)
+            logger_a.info("provisional job #%d promoted to trusted map at "
+                          "(%.0f, %.0f) conf %.2f", hit["job_id"], hit["x"], hit["y"],
+                          hit["confidence"])
+        if hits and self.session is not None:
+            self.session.save_scan_map(self.scan_map)

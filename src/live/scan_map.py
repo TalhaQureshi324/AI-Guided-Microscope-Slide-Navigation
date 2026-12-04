@@ -67,6 +67,9 @@ class FieldFootprint:
     reg_dy: float = 0.0
     reg_ref_job_id: int = -1             # reference field used for registration
     drift_warning: bool = False          # revisit disagreed with chained pose
+    provisional: bool = False            # weak fallback placement (dashed, not in trusted mask/mosaic)
+    objective: str = "40x"               # capture objective ("40x" / "100x")
+    analyzed: bool = True                # False for captured-only 100x footprints
 
 
 class ScanMap:
@@ -80,10 +83,16 @@ class ScanMap:
         self._lock = threading.Lock()
         self._fields: List[FieldFootprint] = []
         self._by_job: Dict[int, FieldFootprint] = {}
+        # Separate 100x exploration layer (spec §13/§29): never pollutes 40x survey
+        self._explore_fields: List[FieldFootprint] = []
+        self._explore_observed: List[Tuple[float, float, float, float]] = []
         self._version = 0                 # bumps on every survey change
+        self._explore_version = 0         # bumps on 100x exploration change
+        self._explore_cov_cache = None    # (region, explore_version, result)
         self._boundary_cache: Dict[tuple, tuple] = {}
         self._coverage_cache: Dict[tuple, tuple] = {}
         self._semantic_cache: Dict[tuple, tuple] = {}
+        self._region_cache: Dict[tuple, object] = {}
         # Phase 11: persistent per-cell hysteresis state (True = green)
         self._cell_green: Dict[Tuple[int, int], bool] = {}
         self._cell_geom: Optional[Tuple[float, float, float]] = None
@@ -170,6 +179,9 @@ class ScanMap:
         h, w = job.labels.shape[:2]
         self._note_field_for_sweep(job)
         current_sweep_id = (self._current_sweep or {}).get("sweep_id", 0)
+        reg_method = getattr(job, "reg_method", "")
+        provisional = bool(getattr(job, "provisional", False)
+                           or reg_method == "CUMULATIVE_FALLBACK")
         fp = FieldFootprint(
             job_id=job.job_id,
             t_capture=job.t_capture,
@@ -184,19 +196,146 @@ class ScanMap:
             source_image=source_image,
             human_label=job.human_label,
             sweep_id=current_sweep_id,
-            reg_method=getattr(job, "reg_method", ""),
+            reg_method=reg_method,
             reg_state=getattr(job, "reg_state", ""),
             reg_confidence=float(getattr(job, "reg_confidence", 0.0) or 0.0),
             reg_dx=float(getattr(job, "reg_dx", 0.0) or 0.0),
             reg_dy=float(getattr(job, "reg_dy", 0.0) or 0.0),
             reg_ref_job_id=int(getattr(job, "reg_ref_job_id", -1) or -1),
             drift_warning=bool(getattr(job, "drift_warning", False)),
+            provisional=provisional,
+            objective=str(getattr(job, "objective", "40x") or "40x"),
+            analyzed=True,
         )
         with self._lock:
             self._fields.append(fp)
             self._by_job[fp.job_id] = fp
             self._version += 1
         return fp
+
+    def promote_field(self, job_id: int, x: float, y: float,
+                      reg_state: str = "REGISTRATION_GOOD",
+                      reg_method: str = "MAP_FIELD_SNAP",
+                      reg_confidence: float = 0.9) -> bool:
+        """Promote a provisional placement into the trusted map after later
+        registration refinement (spec §32)."""
+        with self._lock:
+            fp = self._by_job.get(job_id)
+            if fp is None:
+                return False
+            fp.x = float(x)
+            fp.y = float(y)
+            fp.reg_state = reg_state
+            fp.reg_method = reg_method
+            fp.reg_confidence = float(reg_confidence)
+            fp.provisional = False
+            self._version += 1
+            return True
+
+    # ------------------------------------------------------------------
+    # Separate 100x exploration layer (spec §13 / §29)
+    # ------------------------------------------------------------------
+    def add_explore_field(self, job, x: float, y: float, w: float, h: float,
+                          objective: str = "100x", source_image: str = "",
+                          analyzed: bool = True) -> FieldFootprint:
+        """Record a high-mag exploration capture in the dedicated explore layer
+        (never modifies 40x survey footprints, coverage, holes or monolayer mask)."""
+        fp = FieldFootprint(
+            job_id=getattr(job, "job_id", -1),
+            t_capture=float(getattr(job, "t_capture", time.perf_counter())),
+            x=float(x), y=float(y), w=float(w), h=float(h),
+            score=float(getattr(job, "score", 0.0) or 0.0),
+            raw_class=str(getattr(job, "raw_class", "") or "EXPLORED"),
+            priority=str(getattr(job, "priority", "MANUAL")),
+            frame_idx=int(getattr(job, "frame_idx", -1)),
+            source_image=source_image,
+            human_label=getattr(job, "human_label", None),
+            reg_method=str(getattr(job, "reg_method", "")),
+            reg_state=str(getattr(job, "reg_state", "")),
+            reg_confidence=float(getattr(job, "reg_confidence", 0.0) or 0.0),
+            provisional=bool(getattr(job, "provisional", False)),
+            objective=str(objective),
+            analyzed=bool(analyzed),
+        )
+        with self._lock:
+            # Update in-place if the same job_id was recorded as captured-only earlier
+            for i, existing in enumerate(self._explore_fields):
+                if existing.job_id == fp.job_id and fp.job_id >= 0:
+                    self._explore_fields[i] = fp
+                    self._explore_version += 1
+                    return fp
+            self._explore_fields.append(fp)
+            self._explore_version += 1
+        return fp
+
+    def explore_fields(self) -> List[FieldFootprint]:
+        with self._lock:
+            return list(self._explore_fields)
+
+    def record_explore_observed(self, x: float, y: float, w: float, h: float,
+                                max_rects: int = 500) -> bool:
+        """Append the current live 100x FOV rect to the observed trail when it
+        has moved meaningfully from the previous observed rect."""
+        if w <= 0 or h <= 0:
+            return False
+        rect = (float(x - w / 2.0), float(y - h / 2.0),
+                float(x + w / 2.0), float(y + h / 2.0))
+        with self._lock:
+            if self._explore_observed:
+                px0, py0, px1, py1 = self._explore_observed[-1]
+                ix = max(0.0, min(rect[2], px1) - max(rect[0], px0))
+                iy = max(0.0, min(rect[3], py1) - max(rect[1], py0))
+                if (ix * iy) / max(1.0, w * h) >= 0.85:
+                    return False
+            self._explore_observed.append(rect)
+            if len(self._explore_observed) > max_rects:
+                self._explore_observed = self._explore_observed[-max_rects:]
+            self._explore_version += 1
+            return True
+
+    def explore_observed(self) -> List[Tuple[float, float, float, float]]:
+        with self._lock:
+            return list(self._explore_observed)
+
+    def explore_coverage(self, region) -> Dict:
+        """Spatial-union 100x coverage inside ``region.mono`` (spec §29).
+
+        Uses boolean raster union on the authoritative monolayer grid so
+        overlapping revisits are NEVER double-counted."""
+        if region is None or region.empty:
+            return {"observed_pct": 0.0, "captured_pct": 0.0, "analyzed_pct": 0.0,
+                    "n_captured": 0, "n_analyzed": 0,
+                    "observed_mask": None, "captured_mask": None}
+        with self._lock:
+            # recomputed only when the explore layer or the region changed (the
+            # GUI polls this every live tick)
+            cached = self._explore_cov_cache
+            if (cached is not None and cached[0] is region
+                    and cached[1] == self._explore_version):
+                return cached[2]
+            obs_rects = list(self._explore_observed)
+            exp_fields = list(self._explore_fields)
+            version = self._explore_version
+        cap_rects = [(f.x - f.w / 2.0, f.y - f.h / 2.0,
+                      f.x + f.w / 2.0, f.y + f.h / 2.0) for f in exp_fields]
+        ana_rects = [(f.x - f.w / 2.0, f.y - f.h / 2.0,
+                      f.x + f.w / 2.0, f.y + f.h / 2.0) for f in exp_fields if f.analyzed]
+        obs_mask = region.rasterize(obs_rects + cap_rects)
+        cap_mask = region.rasterize(cap_rects)
+        ana_mask = region.rasterize(ana_rects)
+        denom = float(region.mono.sum()) or 1.0
+        out = {
+            "observed_pct": round(float((obs_mask & region.mono).sum()) / denom, 4),
+            "captured_pct": round(float((cap_mask & region.mono).sum()) / denom, 4),
+            "analyzed_pct": round(float((ana_mask & region.mono).sum()) / denom, 4),
+            "n_captured": len(exp_fields),
+            "n_analyzed": len(ana_rects),
+            "observed_mask": obs_mask,
+            "captured_mask": cap_mask,
+        }
+        with self._lock:
+            self._explore_cov_cache = (region, version, out)
+        return out
 
     def set_human_label(self, job_id: int, label: str) -> bool:
         with self._lock:
@@ -306,10 +445,94 @@ class ScanMap:
         return min(1.0, covered / area)
 
     def active_monolayer_footprints(self) -> List[FieldFootprint]:
-        """The persistent green layer: MONOLAYER footprints not demoted."""
+        """The persistent trusted green layer: confidently registered MONOLAYER
+        footprints not demoted and not provisional (spec §25/§32)."""
+        min_conf = self._green_min_conf()
         with self._lock:
             return [f for f in self._fields
-                    if f.raw_class == "MONOLAYER" and not f.ml_demoted]
+                    if f.raw_class == "MONOLAYER" and not f.ml_demoted
+                    and not f.provisional
+                    and f.reg_state != "REGISTRATION_FAILED"
+                    and (f.reg_confidence >= min_conf or f.reg_state == "")]
+
+    def _green_min_conf(self) -> float:
+        sm_cfg = self.cfg.get("scan_map", {}) if isinstance(self.cfg, dict) else {}
+        if isinstance(sm_cfg, dict) and "green_min_reg_confidence" in sm_cfg:
+            return float(sm_cfg["green_min_reg_confidence"])
+        return float(self.cfg.get("green_min_reg_confidence", 0.5))
+
+    def monolayer_region(self, cell_px: Optional[float] = None,
+                         force: bool = False):
+        """ONE authoritative monolayer mask + contours for BOTH GUI rendering
+        and full-footprint 100x containment (spec §25/§26/§34).
+
+        Built exclusively from trusted (non-provisional, confident) 40x survey
+        footprints with NO morphological gap-filling over unknown territory.
+        Cached per survey version."""
+        from src.live.region import RegionMask, extract_mask_contours
+
+        min_conf = self._green_min_conf()
+        key = ("region", cell_px, round(min_conf, 3))
+        with self._lock:
+            if not force:
+                cached = self._region_cache.get(key)
+                if cached is not None and cached.version == self._version:
+                    return cached
+            trusted = [f for f in self._fields
+                       if not f.provisional
+                       and f.reg_state != "REGISTRATION_FAILED"
+                       and (f.reg_confidence >= min_conf or f.reg_state == "")]
+            version = self._version
+
+        if not trusted:
+            reg = RegionMask(version=version, source="live", origin_x=0.0,
+                             origin_y=0.0, cell=20.0,
+                             mono=np.zeros((2, 2), dtype=bool),
+                             scanned=np.zeros((2, 2), dtype=bool), contours=[])
+            with self._lock:
+                self._region_cache[key] = reg
+            return reg
+
+        med_w = float(np.median([f.w for f in trusted]))
+        if cell_px is None:
+            cell = max(8.0, round(med_w * 0.025))   # 20 px for 800-wide 40x frames
+        else:
+            cell = max(2.0, float(cell_px))
+
+        min_x = min(f.x - f.w / 2.0 for f in trusted)
+        min_y = min(f.y - f.h / 2.0 for f in trusted)
+        max_x = max(f.x + f.w / 2.0 for f in trusted)
+        max_y = max(f.y + f.h / 2.0 for f in trusted)
+        # Keep grid bounded even on huge sweeps
+        span = max(max_x - min_x, max_y - min_y, 1.0)
+        if span / cell > 1000.0:
+            cell = math.ceil(span / 1000.0)
+        pad = 2
+        ox = math.floor(min_x / cell) * cell - pad * cell
+        oy = math.floor(min_y / cell) * cell - pad * cell
+        gw = max(4, int(math.ceil((max_x - ox) / cell)) + pad)
+        gh = max(4, int(math.ceil((max_y - oy) / cell)) + pad)
+
+        scanned = np.zeros((gh, gw), dtype=bool)
+        mono = np.zeros((gh, gw), dtype=bool)
+        for f in trusted:
+            c0 = max(0, int(math.floor((f.x - f.w / 2.0 - ox) / cell)))
+            r0 = max(0, int(math.floor((f.y - f.h / 2.0 - oy) / cell)))
+            c1 = min(gw, int(math.ceil((f.x + f.w / 2.0 - ox) / cell)))
+            r1 = min(gh, int(math.ceil((f.y + f.h / 2.0 - oy) / cell)))
+            if c1 <= c0 or r1 <= r0:
+                continue
+            scanned[r0:r1, c0:c1] = True
+            if f.raw_class == "MONOLAYER" and not f.ml_demoted:
+                mono[r0:r1, c0:c1] = True
+
+        contours = extract_mask_contours(mono, ox, oy, cell)
+        reg = RegionMask(version=version, source="live", origin_x=ox,
+                         origin_y=oy, cell=cell, mono=mono,
+                         scanned=scanned, contours=contours)
+        with self._lock:
+            self._region_cache[key] = reg
+        return reg
 
     # ------------------------------------------------------------------
     # Phase 10: coverage grid (SCANNED / LOW_CONFIDENCE / UNSCANNED) + holes
@@ -395,6 +618,16 @@ class ScanMap:
                 if sizes[i - 1] < min_hole_cells:
                     continue
                 ys, xs = np.where(labelled == i)
+                # COMPACT-HOLE filter (2026-12-02 operator feedback): the
+                # reported hole rectangle is the bounding box of the unscanned
+                # cells - for diagonal/jagged slivers that box covers mostly
+                # SCANNED cells and read as "unscanned gap includes frames I
+                # already scanned". Only report holes whose box is at least
+                # half truly unscanned.
+                box_cells = ((float(xs.max() - xs.min()) + 1.0)
+                             * (float(ys.max() - ys.min()) + 1.0))
+                if box_cells <= 0 or (float(sizes[i - 1]) / box_cells) < 0.5:
+                    continue
                 holes.append({
                     "area_cells": int(sizes[i - 1]),
                     "x": round(x0 + (float(xs.min()) + 0.5) * cell, 1),
@@ -548,7 +781,8 @@ class ScanMap:
             self._boundary_cache.clear()
             self._coverage_cache.clear()
             self._semantic_cache.clear()
-            self._semantic_cache.clear()
+            self._region_cache.clear()
+            self._explore_cov_cache = None
 
     # ------------------------------------------------------------------
     # Phase 4: continuous monolayer region + outer boundary
@@ -575,8 +809,16 @@ class ScanMap:
                 cached = self._boundary_cache.get(key)
                 if cached is not None and cached[0] == self._version:
                     return cached
+            # boundary green is drawn from CONFIDENTLY-registered monolayer
+            # fields only: cumulative-fallback placements (conf ~0.2) still
+            # show as green footprints, but their approximate positions must
+            # not fragment the boundary contour into dangling lines
+            # (2026-12-02 operator complaint).
+            min_conf = self._green_min_conf()
             fields = [f for f in self._fields
-                      if f.raw_class == "MONOLAYER" and not f.ml_demoted]
+                      if f.raw_class == "MONOLAYER" and not f.ml_demoted
+                      and not f.provisional
+                      and getattr(f, "reg_confidence", 1.0) >= min_conf]
             version = self._version
         if not fields:
             with self._lock:
@@ -644,14 +886,18 @@ class ScanMap:
         with self._lock:
             self._fields.clear()
             self._by_job.clear()
+            self._explore_fields.clear()
+            self._explore_observed.clear()
             self._sweeps.clear()
             self._current_sweep = None
             self._sweep_offset = (0.0, 0.0)
             self._version += 1
+            self._explore_version += 1
             self._boundary_cache.clear()
             self._coverage_cache.clear()
             self._semantic_cache.clear()
-            self._semantic_cache.clear()
+            self._region_cache.clear()
+            self._explore_cov_cache = None
 
     # ------------------------------------------------------------------
     def bounds(self, extra_points: Optional[List[Tuple[float, float]]] = None
@@ -678,6 +924,7 @@ class ScanMap:
                 "coordinate_system": "cumulative_image_registration (net dx, dy, px)",
                 "saved_at": time.time(),
                 "fields": [asdict(f) for f in self._fields],
+                "explore_fields": [asdict(f) for f in self._explore_fields],
                 "sweeps": [dict(sw) for sw in self._sweeps],
                 "sweep_offset": list(self._sweep_offset),
                 "current_sweep_id": (self._current_sweep or {}).get("sweep_id"),
@@ -688,11 +935,16 @@ class ScanMap:
     def load(cls, path: Path) -> "ScanMap":
         m = cls()
         data = json.loads(Path(path).read_text(encoding="utf-8"))
+        valid_keys = set(FieldFootprint.__dataclass_fields__.keys())
         for d in data.get("fields", []):
-            fp = FieldFootprint(**d)
+            fp = FieldFootprint(**{k: v for k, v in d.items() if k in valid_keys})
             with m._lock:
                 m._fields.append(fp)
                 m._by_job[fp.job_id] = fp
+        for d in data.get("explore_fields", []):
+            fp = FieldFootprint(**{k: v for k, v in d.items() if k in valid_keys})
+            with m._lock:
+                m._explore_fields.append(fp)
         m._sweeps = list(data.get("sweeps", []))
         off = data.get("sweep_offset", [0.0, 0.0])
         m._sweep_offset = (off[0], off[1])

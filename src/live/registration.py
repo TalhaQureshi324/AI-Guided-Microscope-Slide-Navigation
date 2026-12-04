@@ -16,10 +16,15 @@ Design (spec sections 1-10):
   * REFERENCE SELECTION: not just the previous field - the tracker keeps a
     memory of recent good fields and can re-register against ANY of them
     (loop closure on revisits);
+  * CUMULATIVE FALLBACK (2026-12-02): a FAILED field-to-field registration
+    no longer deletes the field - it is placed by chaining the per-frame
+    cumulative displacement from the reference field (REGISTRATION_WEAK,
+    method CUMULATIVE_FALLBACK). Featureless frames still fail outright.
   * DRIFT MONITORING: when a new field registers against an old map field
     and disagrees with the chained prediction, a POSE_DRIFT_WARNING is
     recorded and the map position wins (revisits correct accumulated drift);
-  * the first field anchors the session at global (0, 0).
+  * the first field anchors the session at its capture-time live pose (one
+    coordinate origin for the live FOV and every registered field, 2026-12-03).
 
 Units: full-resolution reference pixels (documented internal scan unit).
 GUI/screen coordinates never enter this module. Later, motorized stage
@@ -63,6 +68,7 @@ class RegistrationResult:
     ref_job_id: Optional[int] = None
     drift_warning: bool = False
     detail: str = ""
+    provisional: bool = False         # placed without image evidence (cumulative fallback)
 
 
 def prep_frame(frame_bgr: np.ndarray, work_width: int = WORK_WIDTH) -> np.ndarray:
@@ -175,6 +181,7 @@ class FieldReg:
     w: float
     h: float
     frame_diag: float
+    cum: Tuple[float, float] = (0.0, 0.0)   # capture-time cumulative (VIEW conv)
 
 
 class GlobalPoseTracker:
@@ -194,6 +201,13 @@ class GlobalPoseTracker:
         self.drift_warn_px = float(rcfg.get("drift_warn_px", 300.0))
         self.search_radius_frac = float(rcfg.get("search_radius_frac", 1.3))
         self.max_cache = int(rcfg.get("max_prep_cache", 30))
+        # Phase 14A-minimal (2026-11-25): operator measured that knob-right
+        # moved the map frame LEFT - image content runs OPPOSITE to the view
+        # on this optics, so map-space displacement = -content displacement.
+        # per-axis: operator feedback 2026-12-02 - negating BOTH axes fixed
+        # horizontal but broke vertical: on this optics only X is inverted.
+        self.invert_map_x = bool(rcfg.get("invert_map_x", True))
+        self.invert_map_y = bool(rcfg.get("invert_map_y", False))
 
         self._lock = threading.Lock()
         self._fields: Dict[int, FieldReg] = {}
@@ -210,6 +224,11 @@ class GlobalPoseTracker:
             self._last_good_id = None
             self.preferred_ref = None
             self.version += 1
+
+    def _to_map_disp(self, dx: float, dy: float) -> Tuple[float, float]:
+        """CONTENT displacement -> map (VIEW) displacement, per axis."""
+        return ((-dx if self.invert_map_x else dx),
+                (-dy if self.invert_map_y else dy))
 
     # ------------------------------------------------------------------
     def register_field(self, job, frame_bgr: np.ndarray) -> RegistrationResult:
@@ -232,14 +251,21 @@ class GlobalPoseTracker:
                         REG_FAILED, "FEATURELESS", 0.0, 0.0, 0.0, 0.0, 0.0, None,
                         False, "featureless first field (std < "
                                f"{texture_min:g}) - nothing to anchor")
-                rec = FieldReg(job.job_id, (0.0, 0.0), prep, 1.0, REG_GOOD,
+                # ONE ORIGIN (spec §7, 2026-12-03): the first field sits where
+                # the live FOV was when it was captured, so the live rectangle
+                # and the registered footprints share one coordinate origin.
+                fx = float(getattr(job, "map_x", 0.0) or 0.0)
+                fy = float(getattr(job, "map_y", 0.0) or 0.0)
+                rec = FieldReg(job.job_id, (fx, fy), prep, 1.0, REG_GOOD,
                                M_FIRST, job.frame_idx, job.t_capture,
                                float(job.frame.shape[1]), float(job.frame.shape[0]),
-                               diag)
+                               diag,
+                               cum=(float(getattr(job, "cumulative_x", 0.0)),
+                                    float(getattr(job, "cumulative_y", 0.0))))
                 self._store(rec, good=True)
                 return RegistrationResult(
-                    REG_GOOD, M_FIRST, 1.0, 0.0, 0.0, 0.0, 0.0, None,
-                    False, "first field anchors the session at (0,0)")
+                    REG_GOOD, M_FIRST, 1.0, 0.0, 0.0, fx, fy, None,
+                    False, "first field anchors the session at the live pose")
             if cur_raw_std < texture_min:
                 return RegistrationResult(
                     REG_FAILED, "FEATURELESS", 0.0, 0.0, 0.0, 0.0, 0.0,
@@ -305,8 +331,10 @@ class GlobalPoseTracker:
             conf = 0.0
             state = REG_FAILED
 
-        # candidate pose from the reference chain
-        gx, gy = ref.pose[0] + dx, ref.pose[1] + dy
+        # candidate pose from the reference chain. The map tracks the VIEW,
+        # content displacement runs opposite -> negate (invert_map_directions).
+        fdx, fdy = self._to_map_disp(dx, dy)
+        gx, gy = ref.pose[0] + fdx, ref.pose[1] + fdy
         drift = False
 
         # loop closure: try to snap against a nearby EXISTING map field (§6/§7)
@@ -315,7 +343,8 @@ class GlobalPoseTracker:
             snap_field, sdx, sdy, sconf, sstate = snap
             sdx *= prep_to_full; sdy *= prep_to_full
             if sstate in (REG_GOOD, REG_WEAK):
-                snapped = (snap_field.pose[0] + sdx, snap_field.pose[1] + sdy)
+                sfdx, sfdy = self._to_map_disp(sdx, sdy)
+                snapped = (snap_field.pose[0] + sfdx, snap_field.pose[1] + sfdy)
                 drift = math.hypot(snapped[0] - gx, snapped[1] - gy) > self.drift_warn_px
                 if sconf >= conf or drift:
                     gx, gy = snapped
@@ -323,14 +352,38 @@ class GlobalPoseTracker:
                     method = M_MAP_SNAP + ("+" + method if method != M_MAP_SNAP else "")
                     state = sstate
 
+        provisional = False
+        if state == REG_FAILED:
+            # CUMULATIVE FALLBACK (2026-12-02, operator directive: "mark ALL
+            # monolayer"). A failed field-to-field registration used to DELETE
+            # the field from the map - at 40x, knob sweeps between captures
+            # exceed what phase/ORB can bridge, and monolayer frames vanished.
+            # The per-frame cumulative displacement is VIEW-convention and
+            # keeps tracking BETWEEN captures at any distance, so chain the
+            # pose from the reference field's capture-time cumulative instead.
+            # PROVISIONAL since 2026-12-03 (spec §32): still shown on the map
+            # (dashed outline) but kept out of the trusted mosaic and the
+            # authoritative monolayer mask until a later registration
+            # verifies it.
+            dcx = float(getattr(job, "cumulative_x", 0.0)) - ref.cum[0]
+            dcy = float(getattr(job, "cumulative_y", 0.0)) - ref.cum[1]
+            gx, gy = ref.pose[0] + dcx, ref.pose[1] + dcy
+            state = REG_WEAK
+            conf = 0.2
+            method = "CUMULATIVE_FALLBACK"
+            provisional = True
+
         with self._lock:
             rec = FieldReg(job.job_id, (gx, gy), prep, conf, state, method,
                            job.frame_idx, job.t_capture,
-                           float(job.frame.shape[1]), float(job.frame.shape[0]), diag)
+                           float(job.frame.shape[1]), float(job.frame.shape[0]), diag,
+                           cum=(float(getattr(job, "cumulative_x", 0.0)),
+                                float(getattr(job, "cumulative_y", 0.0))))
             good = state == REG_GOOD
             self._store(rec, good=good)
         return RegistrationResult(state, method, conf, dx, dy, gx, gy,
-                                  ref.job_id, drift, "")
+                                  ref.job_id, drift, "",
+                                  provisional=provisional)
 
     # ------------------------------------------------------------------
     def _pick_reference(self, job, prep: np.ndarray) -> Optional[FieldReg]:
@@ -407,15 +460,15 @@ class GlobalPoseTracker:
         if ref is None:
             return {"state": "FIRST_FIELD", "overlap_prev_pct": 0.0,
                     "overlap_total_pct": 0.0, "new_coverage_pct": 1.0}
-        if raw_std < float(self.cfg.get("registration", self).get(
-                "texture_min_std", 3.0)):
+        if raw_std < float(self.cfg.get("texture_min_std", 3.0)):
             return {"state": "REGISTRATION UNCERTAIN", "overlap_prev_pct": 0.0}
 
         scale_full = 1.0 / (self.work_width / float(frame_bgr.shape[1]))
         dx, dy, resp = _phase_corr(ref.prep, prep, 1.0)
         dx *= scale_full; dy *= scale_full
         conf = min(1.0, max(0.0, resp))
-        cand_pose = (ref.pose[0] + dx, ref.pose[1] + dy)
+        fdx, fdy = self._to_map_disp(dx, dy)
+        cand_pose = (ref.pose[0] + fdx, ref.pose[1] + fdy)
 
         from src.live.coverage import ExistingFootprint, evaluate_coverage
         h, w = frame_bgr.shape[:2]
@@ -450,7 +503,7 @@ class GlobalPoseTracker:
         out["move_hint"] = movement_hint(
             rep.overlap_prev_pct,
             float(self.cfg.get("target_overlap_min", 0.20)),
-            float(self.cfg.get("target_overlap_max", 0.30)), dx, dy)
+            float(self.cfg.get("target_overlap_max", 0.30)), fdx, fdy)
         return out
 
     # ------------------------------------------------------------------
@@ -461,6 +514,88 @@ class GlobalPoseTracker:
     def field_count(self) -> int:
         with self._lock:
             return len(self._fields)
+
+    def promote_provisional(self, frame_bgr: np.ndarray,
+                            new_job_id: int) -> List[Dict]:
+        """Spec §32: re-measure every CUMULATIVE_FALLBACK field against a
+        freshly GOOD-registered frame. Wrap-free phase correlation + overlap
+        NCC; verified fields become REGISTRATION_GOOD at their measured pose
+        (MAP_FIELD_SNAP_PROMO) and join the trusted map / mosaic.
+        Returns [{job_id, x, y, confidence}, ...]."""
+        try:
+            prep, raw_std = prep_frame(frame_bgr, self.work_width)
+        except Exception:  # noqa: BLE001
+            return []
+        if raw_std < float(self.cfg.get("texture_min_std", 3.0)):
+            return []
+        ncc_min = float(self.cfg.get("overlap_ncc_min", 0.25))
+        with self._lock:
+            base = self._fields.get(new_job_id)
+            if base is None or base.state != REG_GOOD:
+                return []
+            provs = [rec for rec in self._fields.values()
+                     if rec.method == "CUMULATIVE_FALLBACK"]
+        out: List[Dict] = []
+        prep_to_full = frame_bgr.shape[1] / float(prep.shape[1])
+        for rec in provs:
+            dx, dy, resp = _phase_corr(rec.prep, prep, 1.0)     # rec -> new frame
+            if resp < self.phase_good:
+                continue
+            if overlap_ncc(rec.prep, prep, dx, dy) < ncc_min:
+                continue
+            fdx, fdy = self._to_map_disp(dx * prep_to_full, dy * prep_to_full)
+            new_pose = (base.pose[0] - fdx, base.pose[1] - fdy)
+            jump = math.hypot(new_pose[0] - rec.pose[0], new_pose[1] - rec.pose[1])
+            if jump > self.max_jump_frac * base.frame_diag:
+                continue                # implausible correction - leave provisional
+            with self._lock:
+                rec.pose = new_pose
+                rec.state, rec.method = REG_GOOD, "MAP_FIELD_SNAP_PROMO"
+                rec.confidence = float(resp)
+                self.version += 1
+            out.append({"job_id": rec.job_id, "x": new_pose[0], "y": new_pose[1],
+                        "confidence": float(resp)})
+        return out
+
+    def relocalize(self, frame_bgr: np.ndarray, predicted=None,
+                   max_candidates: int = 12) -> Optional[Dict]:
+        """Explicit relocalization of a live frame against recent GOOD survey
+        fields (spec §5/§36): wrap-free phase correlation + overlap NCC on
+        every candidate, best consistent match wins. Returns
+        ``{x, y, response, ncc, ref_job_id}`` or None - never a guess."""
+        try:
+            prep, raw_std = prep_frame(frame_bgr, self.work_width)
+        except Exception:  # noqa: BLE001
+            return None
+        if raw_std < float(self.cfg.get("texture_min_std", 3.0)):
+            return None
+        with self._lock:
+            cands = [self._fields[j] for j in self._order[-max_candidates:]
+                     if self._fields[j].state == REG_GOOD]
+        if not cands:
+            return None
+        prep_to_full = frame_bgr.shape[1] / float(prep.shape[1])
+        best = None
+        for cand in cands:
+            dx, dy, resp = _phase_corr(cand.prep, prep, 1.0)      # prep-scale px
+            if resp < self.phase_good:
+                continue
+            ncc = overlap_ncc(cand.prep, prep, dx, dy)
+            if ncc < float(self.cfg.get("overlap_ncc_min", 0.25)):
+                continue
+            score = resp * ncc
+            fdx, fdy = self._to_map_disp(dx * prep_to_full, dy * prep_to_full)
+            if predicted is not None:
+                dist = math.hypot(cand.pose[0] + fdx - predicted[0],
+                                  cand.pose[1] + fdy - predicted[1])
+                score *= 1.0 / (1.0 + dist / 1000.0)
+            if best is None or score > best[0]:
+                best = (score, cand.pose[0] + fdx, cand.pose[1] + fdy,
+                        float(resp), float(ncc), cand.job_id)
+        if best is None:
+            return None
+        return {"x": best[1], "y": best[2], "response": round(best[3], 3),
+                "ncc": round(best[4], 3), "ref_job_id": best[5]}
 
 
 def overlap_ncc(ref: np.ndarray, cur: np.ndarray,

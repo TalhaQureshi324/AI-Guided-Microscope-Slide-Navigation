@@ -97,9 +97,12 @@ monolayer_score_cfg:
     comp_uniformity: 0.10
 
 classification_cfg:
-  prototype_count_min: 850    # operator gate 2026-11-25: monolayer = 850-1000 RBCs
+  prototype_count_min: 800    # operator gate: 800-1000 is monolayer    # operator gate 2026-11-25: monolayer = 850-1000 RBCs
   prototype_count_max: 1000
   min_signals: 2
+  count_priority_mode: true
+  prototype_count_margin: 15     # absorb 1-cell count jitter at the gate edge       # 2026-11-25: count in 800-1000 -> MONOLAYER,
+                                  # other parameters can never overrule it
   thick_coverage_min: 0.45
   # gross-occupancy override: pre-Cellpose screen dark-foreground
   # fraction at/above which the field is TOO_THICK without needing
@@ -170,20 +173,72 @@ raster:
 # FINALIZE SURVEY MAP freezes the low-mag survey into survey_final/ (mosaic,
 # coverage, monolayer mask, placements/transforms, calibration). After that,
 # higher objectives reuse the SAME physical slide coordinates:
-#   physical_um = scan_px * pixels_per_micron(reference objective).
+#   physical_um = scan_px / pixels_per_micron(reference objective)
+# (division: 400 scan px at 4 px/um = 100 um; corrected 2026-12-03).
 # pixels_per_micron values below are ESTIMATES until calibrated with a stage
 # micrometer - the objective RATIOS (what the coordinate transform uses) are
 # what matter most; edit them after calibration, per objective/setup.
 survey:
-  reference_objective: "10x"          # objective the survey was mapped with
+  reference_objective: "40x"          # operator surveys at 40x (2026-12-02)
   objectives:
     "10x": {pixels_per_micron: 1.0, source: estimated}
     "40x": {pixels_per_micron: 4.0, source: estimated}
+    # 100x ratio MEASURED by the SIFT cross-magnification experiment
+    # (SIFT Approach/, 2026-10-14): 2.45x vs 40x (nominal 2.5x)
+    "100x": {pixels_per_micron: 9.8, source: "measured SIFT ratio 2.45x vs 40x"}
   near_edge_um: 120                   # INSIDE/NEAR EDGE band width (§5)
   revisit_count: 6                    # points per GENERATE (§6)
   revisit_min_sep_cells: 3.0          # min grid separation between points
   relocate_match_width: 160           # template width for mosaic matching (§7)
   relocate_min_response: 0.45         # below this = NOT FOUND (honest, §8)
+  # objective-switch anchor offset prior (fraction of frame width/height from
+  # the 40x view centre to the 100x view centre). 0 = assume parcentric; the
+  # SIFT verification after OBJECTIVE READY measures the real offset anyway.
+  switch_offset_frac: [0.0, 0.0]
+
+# ---- live movement tracking (one-map repair, 2026-12-03, spec §3-§7) --------
+# The camera frame is measured against a STABLE SHORT-TERM REFERENCE frame
+# (not frame-to-frame): parked jitter never integrates, sub-deadband drift
+# keeps accumulating against the reference until it crosses the deadband, and
+# an untrusted (blurred / ambiguous) frame commits nothing - the first clean
+# frame then commits the exact total. Every displacement is converted into
+# reference-objective px (MAP px) exactly once, so the live FOV, job
+# positions and staleness share one unit at every objective.
+tracking:
+  min_response: 0.20          # phase-correlation response floor (garbage gate)
+  trusted_ncc: 0.88           # overlap NCC at zero shift needed to TRUST a frame
+  ncc_shift_slope: 0.36       # ...may fall by this much over a half-frame shift
+  min_ncc: 0.55               # below this a frame is unusable at all
+  hold_max_sec: 1.5           # no trusted frame for this long -> commit the best
+                              # usable estimate, flagged POSITION UNCERTAIN
+  uncertain_after_frames: 3   # consecutive untrusted frames -> POSITION UNCERTAIN
+  lost_after_sec: 1.0         # untrusted motion this long -> TRACKING LOST
+  wrap_frac: 0.45             # beyond this fraction of the work width use the
+                              # wrap-free padded correlation (catch-up, 100x)
+  commit_factor: 1.5          # commit at once above deadband x this factor
+  adopt_px: 0.25              # parked below this for adopt_frames -> refresh the
+  adopt_frames: 30            #   reference (exposure / focus drift)
+  reference_min_px: 12.0      # keep the same reference until the view moved this
+                              #   far (sub-pixel bias on 2-3 px steps adds up)
+  stable_frames: 3            # OBJECTIVE READY: still frames before tracking
+  relock_frames: 5            # untrusted tracking: a view that stays STILL this
+  relock_grace_frames: 60     #   many frames re-arms the reference (whenever LOST,
+                              #   or within N frames after OBJECTIVE READY - READY
+                              #   pressed before the turret turned is survivable)
+
+# ---- 100x exploration on the ONE map (one-map repair, 2026-12-03, §26-§30) --
+explore:
+  edge_margin_px: 40          # FULLY INSIDE only while the whole FOV is at least
+                              #   this far (reference px, ~10 um at 4 px/um) from
+                              #   the monolayer boundary
+  fully_inside_frac: 0.99     # >= 99% of the FOV area inside -> fully inside
+  partial_min_frac: 0.01      # any overlap above this -> PARTIALLY OUTSIDE
+  partial_exit_frac: 0.005    # hysteresis: OUTSIDE only below this inside fraction
+  unscanned_warn_frac: 0.05   # >= 5% of the FOV in never-captured territory
+  hysteresis_px: 4.0
+  localize_wait_sec: 20       # OBJECTIVE READY: wait this long for stable optics
+  localize_settle_sec: 0.15   # settle time before the verification frame is taken
+  follow_default: true        # scan map keeps the current FOV in view
 
 
 # ---- RGB mosaic (Phase 9) ----------------------------------------------------
@@ -197,6 +252,13 @@ mosaic_overview_max_width: 560  # downsampled overview for the GUI mini-map
 # fallback; confidence states GOOD/WEAK/FAILED. Failed fields never enter
 # the trusted map. Work width = registration image downscale (px).
 registration:
+  invert_map_x: true            # 2026-11-25: horizontal was inverted
+  invert_map_y: false           # 2026-12-02: vertical was CORRECT before - keep raw
+  motion_deadband_px: 2.0       # reference-relative displacement below this
+                              # is never committed (parked jitter); slow drift
+                              # keeps accumulating against the reference
+  fallback_into_mosaic: false # cumulative-fallback (provisional) fields stay
+                              # out of the trusted RGB mosaic until verified
   work_width: 480
   phase_good: 0.22
   phase_weak: 0.12
@@ -211,6 +273,7 @@ registration:
 
 # ---- persistent monolayer layer (Phase 3) ------------------------------------
 scan_map:
+  green_min_reg_confidence: 0.5   # boundary green from confident fields only
   contradictions_to_demote: 2   # conservative: repeated majority contradictions
   overlap_min_fraction: 0.25    # meaningful overlap with an existing footprint
   human_label_weight: 2         # operator evidence counts double

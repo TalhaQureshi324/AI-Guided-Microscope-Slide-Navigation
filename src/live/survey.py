@@ -14,11 +14,11 @@ is the reference frame; it is never modified by exploration.
 
 Calibration (§2/§3)
 -------------------
-``pixels_per_micron`` per objective, from configuration. Physical position =
-scan px x pixels_per_micron. Changing objectives changes microns-per-pixel,
-but PHYSICAL slide coordinates stay valid - that is what makes the low-mag
-monolayer map reusable at high magnification (§4): only the scale of a field
-of view changes, never the map.
+``pixels_per_micron`` per objective, from configuration. Physical distance =
+scan px / pixels_per_micron (distance_um = distance_px / ppm). Changing
+objectives changes microns-per-pixel, but PHYSICAL slide coordinates stay
+valid - that is what makes the low-mag monolayer map reusable at high
+magnification (§4): only the scale of a field of view changes, never the map.
 
 Monolayer-only navigation (§5)
 ------------------------------
@@ -141,7 +141,13 @@ class SurveyReference:
         return self.calibration.pixels_per_micron
 
     def to_um(self, xy_scan: Tuple[float, float]) -> Tuple[float, float]:
-        return (xy_scan[0] * self.ppm, xy_scan[1] * self.ppm)
+        # 2026-12-03 (spec §31): um = px / pixels_per_micron - the old
+        # multiplication contradicted Calibration.to_um (400 px @ 4 px/um is
+        # 100 um, not 1600 um)
+        return (xy_scan[0] / self.ppm, xy_scan[1] / self.ppm)
+
+    def to_px(self, xy_um: Tuple[float, float]) -> Tuple[float, float]:
+        return (xy_um[0] * self.ppm, xy_um[1] * self.ppm)
 
     def bounds_um(self) -> Tuple[float, float, float, float]:
         h, w = self.monolayer_mask.shape[:2]
@@ -343,7 +349,7 @@ def containment(pose_scan: Tuple[float, float], ref: SurveyReference,
     nearest_scan = (ref.origin_x + (float(greens[j, 1]) + 0.5) * ref.cell,
                     ref.origin_y + (float(greens[j, 0]) + 0.5) * ref.cell)
     dist_um = math.hypot(nearest_scan[0] - pose_scan[0],
-                         nearest_scan[1] - pose_scan[1]) * ref.ppm
+                         nearest_scan[1] - pose_scan[1]) / ref.ppm
     vec = (nearest_scan[0] - pose_scan[0], nearest_scan[1] - pose_scan[1])
     n = math.hypot(*vec) or 1.0
     return {"state": (NEAR_EDGE if dist_um <= near_edge_um else OUTSIDE),
@@ -351,7 +357,6 @@ def containment(pose_scan: Tuple[float, float], ref: SurveyReference,
             "nearest_um": ref.to_um(nearest_scan),
             "dist_um": round(dist_um, 1),
             "guidance_scan": (vec[0] / n, vec[1] / n)}
-
 
 # ---------------------------------------------------------------------------
 # Revisit points (spec §6)
@@ -377,7 +382,7 @@ def generate_revisit_points(ref: SurveyReference, mode: str = "grid",
         x = ref.origin_x + (cell_c + 0.5) * ref.cell
         y = ref.origin_y + (cell_r + 0.5) * ref.cell
         return {"x_scan": round(x, 1), "y_scan": round(y, 1),
-                "x_um": round(x * ref.ppm, 1), "y_um": round(y * ref.ppm, 1),
+                "x_um": round(x / ref.ppm, 1), "y_um": round(y / ref.ppm, 1),
                 "conf": round(float(conf[cell_r, cell_c]), 3)}
 
     picked: List[Tuple[int, int]] = []
@@ -501,10 +506,14 @@ class ExplorationManager:
         self.active_objective = str(cfg.get("survey", {})
                                     .get("reference_objective", "reference"))
         self.anchor_scan: Optional[Tuple[float, float]] = None
-        self._chain = None                 # GlobalPoseTracker (lazy import)
-        self._chain_origin: Optional[Tuple[float, float]] = None
         self.revisit: List[Dict] = []
         self.target_idx: int = -1
+        # ONE live pose coordinator (LivePoseTracker): exploration never keeps
+        # a registration chain of its own any more - a 100x capture is placed
+        # at the live map pose it was captured at (2026-12-03, spec §20-23).
+        self._pose = None
+        self.switches: List[Dict] = []      # objective-switch records (spec §16)
+        self._switch_seq = 0
         self._reloc: Optional[Relocalizer] = None
         self._log_rows: List[Dict] = []
 
@@ -522,12 +531,35 @@ class ExplorationManager:
                 or Calibration(self.active_objective, 1.0, "default"))
 
     def high_mag_active(self) -> bool:
-        """True when the active objective differs from the survey reference."""
-        with self.lock:
-            if self.survey is None:
-                return False
-            return (abs(self.active_cal().pixels_per_micron - self.survey.ppm)
-                    > 1e-9)
+        """True when the active objective differs from the survey reference.
+        No lock held here: active_cal/objectives acquire it themselves
+        (threading.Lock is non-reentrant - nesting deadlocks)."""
+        return (abs(self.active_cal().pixels_per_micron - self._ref_ppm())
+                > 1e-9)
+
+    def _ref_ppm(self) -> float:
+        objs = calibrations_from_cfg(self.cfg)
+        ref_name = str(self.cfg.get("survey", {}).get(
+            "reference_objective", "reference"))
+        cal = objs.get(ref_name)
+        return (cal.pixels_per_micron if cal is not None else 1.0)
+
+    def map_scale(self) -> float:
+        """Reference-frame px per active-objective px (<1 for higher mag).
+        No lock held (see high_mag_active)."""
+        act = max(self.active_cal().pixels_per_micron, 1e-9)
+        return self._ref_ppm() / act
+
+    def objective_scale(self, name: Optional[str] = None) -> float:
+        """Reference-frame px per camera px of ``name`` (default: active).
+        The ONE place the objective ratio is read: fov_map = camera * scale."""
+        name = name or self.active_objective
+        cal = self.objectives().get(name) or Calibration(name, 1.0, "default")
+        return self._ref_ppm() / max(cal.pixels_per_micron, 1e-9)
+
+    def should_handle(self) -> bool:
+        """True while a non-reference objective is active (compat helper)."""
+        return self.high_mag_active()
 
     # -- finalize / load (§1) ---------------------------------------------------
     def finalize(self, scan_map, mosaic, out_dir: Path,
@@ -538,6 +570,8 @@ class ExplorationManager:
             self.survey = ref
             self.survey_dir = str(out_dir)
             self._reloc = Relocalizer(ref, self.cfg)
+        self.log_event("finalize", x_scan=ref.origin_x, y_scan=ref.origin_y,
+                       cells=int(ref.monolayer_mask.sum()))
         return paths
 
     def load(self, survey_dir: Path) -> None:
@@ -579,96 +613,105 @@ class ExplorationManager:
             self.target_idx = (self.target_idx + 1) % len(self.revisit)
             return dict(self.revisit[self.target_idx])
 
-    # -- anchors + relocalization (§7) ---------------------------------------------
-    def _reset_chain(self, anchor_scan: Tuple[float, float]) -> None:
-        from src.live.registration import GlobalPoseTracker
-        self._chain = GlobalPoseTracker(self.cfg)
-        self._chain_origin = None
-        self.anchor_scan = anchor_scan
+    # -- anchors + relocalization (§7 / spec §18 / §36) ------------------------
+    def attach_pose(self, pose) -> None:
+        """Give the manager the live pose coordinator so relocalization hits
+        and anchor declarations re-base the ONE live pose."""
+        self._pose = pose
 
     def set_anchor(self, x_scan: float, y_scan: float,
                    reason: str = "declared") -> None:
-        """Declare "the stage is now at this survey position" (§7 prior)."""
-        with self.lock:
-            self._reset_chain((float(x_scan), float(y_scan)))
-            self._log_rows.append({"t": time.time(), "event": "anchor",
-                                   "reason": reason, "x_scan": x_scan,
-                                   "y_scan": y_scan})
+        """Declare "the stage is now at this survey position" (operator /
+        relocalization prior). Applied to the attached live pose tracker."""
+        self.log_event("anchor", reason=reason, x_scan=x_scan, y_scan=y_scan)
+        if self._pose is not None:
+            self._pose.set_anchor((float(x_scan), float(y_scan)),
+                                  quality="VERIFIED", source=reason)
 
-    def relocate(self, frame_bgr: np.ndarray) -> Optional[Dict]:
+    def relocate(self, frame_bgr: np.ndarray, cum=None) -> Optional[Dict]:
+        """Scale-match the live high-mag frame against the frozen mosaic.
+        Best-effort by design; failures are REPORTED, never guessed (§8)."""
         with self.lock:
             reloc = self._reloc
         if reloc is None:
             return None
         hit = reloc.relocate(frame_bgr, self.active_cal().pixels_per_micron)
         if hit is not None:
-            self.set_anchor(hit["x_scan"], hit["y_scan"],
-                            reason=f"relocated (resp {hit['response']})")
+            self.log_event("relocate", x_scan=hit["x_scan"], y_scan=hit["y_scan"],
+                           response=hit["response"])
+            if self._pose is not None:
+                self._pose.set_anchor((hit["x_scan"], hit["y_scan"]), cum=cum,
+                                      quality="VERIFIED",
+                                      source=f"frozen mosaic (resp {hit['response']})")
         return hit
 
-    # -- per-field processing (called from feature workers) --------------------------
-    def should_handle(self) -> bool:
+    # -- objective switches (spec §16-18, §23, §36-37) -------------------------
+    def record_switch(self, to_objective: str, live: Dict, frame=None,
+                      n_map_fields: int = 0) -> Dict:
+        """Save the TRUSTED state at the moment the operator selects another
+        objective: live pose, frame id, timestamp, FOV, cumulative, tracking
+        quality, map geometry and a unique switch id (spec §16)."""
         with self.lock:
-            return self.survey is not None and self.high_mag_active()
+            self._switch_seq += 1
+            rec = {
+                "switch_id": self._switch_seq,
+                "from_objective": self.active_objective,
+                "to_objective": str(to_objective),
+                "t": time.time(),
+                "pose_scan": (float(live.get("x", 0.0)), float(live.get("y", 0.0))),
+                "cum": (float(live.get("cum_x", 0.0)), float(live.get("cum_y", 0.0))),
+                "tracking": str(live.get("status", "")),
+                "anchor_quality": str(live.get("anchor_quality", "")),
+                "frame_seq": int(live.get("seq", -1)),
+                "fov_cam": (float(live.get("cam_w", 0.0)), float(live.get("cam_h", 0.0))),
+                "fov_map": (float(live.get("w", 0.0)), float(live.get("h", 0.0))),
+                "ref_image": None if frame is None else np.ascontiguousarray(frame),
+                "n_map_fields": int(n_map_fields),
+            }
+            self.switches.append(rec)
+            if len(self.switches) > 12:
+                self.switches = self.switches[-12:]
+            self._log_rows.append({
+                "t": rec["t"], "event": "switch", "switch_id": rec["switch_id"],
+                "objective": rec["to_objective"],
+                "x_scan": round(rec["pose_scan"][0], 1),
+                "y_scan": round(rec["pose_scan"][1], 1),
+                "state": rec["tracking"], "dist_um": "", "class": "", "score": "",
+                "reg_state": "", "job_id": "", "detail": rec["from_objective"],
+            })
+            return {k: v for k, v in rec.items() if k != "ref_image"}
 
-    def process_field(self, job, st) -> None:
-        """High-mag path: chain-register within the current magnification,
-        express the pose in SURVEY scan coordinates via the anchor + the
-        calibration ratio (§4), classify containment (§5). Never touches the
-        frozen survey map/mosaic (§1)."""
+    def update_switch_reference(self, frame, live: Dict) -> None:
+        """Keep the switch record's 40x reference frame + pose current while
+        the operator is still on the old optics (trusted frames only)."""
         with self.lock:
-            survey = self.survey
-            chain = self._chain
-        if survey is None:
-            return
-        result = {"state": UNKNOWN, "dist_um": None, "guidance": None,
-                  "pose_scan": None, "pose_um": None,
-                  "objective": self.active_objective}
-        reg = chain.register_field(job, job.frame) if chain is not None else None
-        if reg is not None:
-            job.reg_state = reg.state
-            job.reg_method = reg.method
-            job.reg_confidence = reg.confidence
-            job.reg_dx, job.reg_dy = round(reg.dx, 1), round(reg.dy, 1)
-            job.drift_warning = reg.drift_warning
-            with self.lock:
-                if self._chain_origin is None and \
-                        reg.state != "REGISTRATION_FAILED":
-                    self._chain_origin = (reg.global_x, reg.global_y)
-                origin = self._chain_origin
-                anchor = self.anchor_scan
-                scale = survey.ppm / self.active_cal().pixels_per_micron
-            if origin is not None and anchor is not None and \
-                    reg.state != "REGISTRATION_FAILED":
-                px = anchor[0] + (reg.global_x - origin[0]) * scale
-                py = anchor[1] + (reg.global_y - origin[1]) * scale
-                job.map_x, job.map_y = px, py
-                cont = containment((px, py), survey,
-                                   near_edge_um=float(self.cfg.get(
-                                       "survey", {}).get("near_edge_um", 120)))
-                result = {"state": cont["state"],
-                          "dist_um": cont["dist_um"],
-                          "guidance": cont["guidance_scan"],
-                          "nearest_scan": cont["nearest_scan"],
-                          "pose_scan": (round(px, 1), round(py, 1)),
-                          "pose_um": survey.to_um((px, py)),
-                          "objective": self.active_objective}
-        job.features["exploration_state"] = result["state"]
-        job.features["exploration_pose_um"] = (
-            [round(result["pose_um"][0], 1), round(result["pose_um"][1], 1)]
-            if result["pose_um"] else None)
-        with st.lock:
-            st.exploration = dict(result)
-        self._log_rows.append({
-            "t": time.time(), "event": "field", "job_id": job.job_id,
-            "objective": result["objective"],
-            "x_scan": result["pose_scan"][0] if result["pose_scan"] else "",
-            "y_scan": result["pose_scan"][1] if result["pose_scan"] else "",
-            "state": result["state"], "dist_um": result["dist_um"] or "",
-            "class": job.raw_class or "",
-            "score": round(job.score, 3) if job.score is not None else "",
-            "reg_state": getattr(job, "reg_state", "") or "",
-        })
+            if not self.switches:
+                return
+            rec = self.switches[-1]
+            if rec["to_objective"] == self._ref_name():
+                return
+            rec["ref_image"] = np.ascontiguousarray(frame)
+            rec["pose_scan"] = (float(live.get("x", 0.0)), float(live.get("y", 0.0)))
+            rec["frame_seq"] = int(live.get("seq", -1))
+            rec["tracking"] = str(live.get("status", ""))
+
+    def current_switch(self) -> Optional[Dict]:
+        with self.lock:
+            return dict(self.switches[-1]) if self.switches else None
+
+    def _ref_name(self) -> str:
+        return str(self.cfg.get("survey", {}).get("reference_objective", "reference"))
+
+    def reset_session(self) -> None:
+        with self.lock:
+            self.switches.clear()
+            self.anchor_scan = None
+
+    def log_event(self, event: str, **fields) -> None:
+        row = {"t": time.time(), "event": event}
+        row.update(fields)
+        with self.lock:
+            self._log_rows.append(row)
 
     # -- log -----------------------------------------------------------------------
     def save_log(self, session_dir: Path) -> Optional[str]:
@@ -679,8 +722,120 @@ class ExplorationManager:
         session_dir = Path(session_dir)
         session_dir.mkdir(parents=True, exist_ok=True)
         p = session_dir / "exploration_log.csv"
+        # union of keys in first-seen order: anchor and field rows differ
+        fieldnames = list(dict.fromkeys(k for r in rows for k in r.keys()))
         with p.open("w", newline="", encoding="utf-8") as fh:
-            wr = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+            wr = csv.DictWriter(fh, fieldnames=fieldnames, restval="")
             wr.writeheader()
-            wr.writerows(rows)
+            for r in rows:
+                wr.writerow({k: (list(v) if isinstance(v, tuple) else v)
+                             for k, v in r.items()})
         return str(p)
+
+
+# ---------------------------------------------------------------------------
+# Position verification (spec §18 / §36) - shared by the post-switch thread
+# and the RELOCATE button, so both paths verify the pose the same way
+# ---------------------------------------------------------------------------
+def verify_pose(exp: ExplorationManager, pose, tracker, frame, live: Dict) -> Dict:
+    """VERIFY the live pose of ``frame`` against trusted imagery and re-base
+    the pose tracker when successful:
+
+      at a higher objective : scale-assisted SIFT of the live view inside the
+                              reference-objective frame saved at the switch
+                              (TRACKING VERIFIED); failing that, the frozen
+                              survey mosaic;
+      back to the reference  : wrap-free phase correlation against recent GOOD
+                              survey fields.
+
+    On failure the anchor stays ESTIMATED - an honest approximate position,
+    never an invented "verified" one. Returns {verified, detail, latency_ms}."""
+    cum = (float(live.get("cum_x", 0.0)), float(live.get("cum_y", 0.0)))
+    target = pose.objective
+    reg = (exp.cfg.get("registration", {}) or {})
+    invert_x = bool(reg.get("invert_map_x", True))
+    invert_y = bool(reg.get("invert_map_y", False))
+    verified, detail = False, ""
+    t0 = time.perf_counter()
+    if target != pose.reference:
+        rec = exp.current_switch()
+        if rec is not None and rec.get("ref_image") is not None:
+            from src.live.cross_mag import locate_high_in_ref
+            snap = pose.snapshot()
+            ratio = 1.0 / max(1e-9, float(snap.get("scale", 1.0) or 1.0))
+            m = locate_high_in_ref(rec["ref_image"], frame, expected_ratio=ratio,
+                                   invert_map_x=invert_x, invert_map_y=invert_y)
+            if m.verified:
+                x = rec["pose_scan"][0] + m.dx_map
+                y = rec["pose_scan"][1] + m.dy_map
+                pose.set_anchor((x, y), cum=cum, quality="VERIFIED",
+                                source=f"SIFT vs 40x frame ({m.inliers} inliers)")
+                verified, detail = True, m.reason
+                exp.log_event("localized", objective=target, x_scan=round(x, 1),
+                              y_scan=round(y, 1), state="VERIFIED",
+                              detail=f"{m.reason}; {m.latency_ms:.0f} ms")
+            else:
+                detail = f"SIFT: {m.reason}"
+        if not verified and exp.survey is not None:
+            hit = exp.relocate(frame, cum=cum)      # sets a VERIFIED anchor itself
+            verified = hit is not None
+            detail = (f"frozen mosaic (phase resp {hit['response']:.2f})"
+                      if verified else (detail or "no frozen-mosaic match"))
+    else:
+        if tracker is not None:
+            hit = tracker.relocalize(frame, predicted=(live.get("x"), live.get("y")))
+            if hit is not None:
+                pose.set_anchor((hit["x"], hit["y"]), cum=cum, quality="VERIFIED",
+                                source=f"survey match (job #{hit['ref_job_id']})")
+                verified = True
+                detail = f"phase resp {hit['response']:.2f} ncc {hit['ncc']:.2f}"
+                exp.log_event("localized", objective=target,
+                              x_scan=round(hit["x"], 1), y_scan=round(hit["y"], 1),
+                              state="VERIFIED", detail=detail)
+        else:
+            detail = "no survey tracker"
+    if not verified:
+        exp.log_event("localized", objective=target, state="ESTIMATED", detail=detail)
+    return {"verified": verified, "detail": detail,
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1)}
+
+
+def localize_after_switch(exp: ExplorationManager, pose, tracker,
+                          frame_provider, cfg: Dict) -> Optional[Dict]:
+    """Post-switch thread body: wait until the optics are confirmed and
+    settled (pose state LOCALIZING), grab one frame, verify the anchor with
+    :func:`verify_pose` and settle the objective state. Never blocks the
+    capture thread and never touches Cellpose."""
+    from src.live.live_pose import S_LOCALIZING
+
+    wait_sec = float((cfg.get("explore", {}) or {}).get("localize_wait_sec", 20.0))
+    deadline = time.perf_counter() + wait_sec
+    while time.perf_counter() < deadline:
+        if pose.objective_state != S_LOCALIZING:
+            if pose.objective_state in ("SWITCHING_TO_100X", "SWITCHING_TO_40X",
+                                        "WAITING_FOR_STABLE_OPTICS"):
+                time.sleep(0.02)
+                continue
+            return None                      # operator moved on
+        break
+    if pose.objective_state != S_LOCALIZING:
+        return None
+    # take the verification frame only once the live tracker TRUSTS what it
+    # sees: READY may have been pressed before the turret had fully turned, and
+    # the tracker then re-locks a moment later (LivePoseTracker._maybe_relock)
+    while time.perf_counter() < deadline:
+        if pose.snapshot().get("status") == "OK":
+            break
+        if pose.objective_state != S_LOCALIZING:
+            return None
+        time.sleep(0.02)
+    time.sleep(float((cfg.get("explore", {}) or {}).get("localize_settle_sec", 0.15)))
+    got = frame_provider()
+    if got is None:
+        pose.finish_localizing(False, "no frame to localize")
+        return None
+    frame, live = got
+    res = verify_pose(exp, pose, tracker, frame, live)
+    pose.finish_localizing(res["verified"], res["detail"] if res["verified"] else
+                           f"estimated (parcentric); {res['detail']}".strip("; "))
+    return res

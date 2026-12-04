@@ -8,6 +8,7 @@ Run:  python scripts/test_spatial_repair.py
 from __future__ import annotations
 
 import math
+import os
 import sys
 import threading
 import time
@@ -89,14 +90,18 @@ def test_synthetic_shifts():
         assert res.state != REG_FAILED, \
             f"shift {dx},{dy}: unexpectedly {res.state} ({res.method} conf {res.confidence:.2f})"
         # Each field chains against the PREVIOUS field; the absolute pose must
-        # still land at -(dx, dy): registration reports CONTENT displacement
-        # (stage right = content left), and poses accumulate in content
-        # coordinates - that is what makes mosaic tiles align.
-        err = math.hypot(res.global_x + dx, res.global_y + dy)
+        # land at (dx, -dy): the map tracks the VIEW under the operator-verified
+        # per-axis convention (invert_map_x=True, invert_map_y=False, calibrated
+        # 2026-11-25 / 2026-12-02; the old -(dx, dy) expectation predates it).
+        # LivePoseTracker uses the SAME convention, so registered fields and the
+        # live rectangle share one coordinate system.
+        err = math.hypot(res.global_x - dx, res.global_y + dy)
         errors.append(err)
+        assert res.method != "CUMULATIVE_FALLBACK", \
+            f"shift ({dx},{dy}): a clean overlap must register, not fall back"
         assert err <= 6.0, \
             f"shift ({dx},{dy}): pose error {err:.1f} px (got global " \
-            f"({res.global_x:.0f},{res.global_y:.0f}), want ({-dx},{-dy}))"
+            f"({res.global_x:.0f},{res.global_y:.0f}), want ({dx},{-dy}))"
     print(f"  synthetic shifts OK ({len(shifts)} shifts, max err "
           f"{max(errors):.1f} full-res px, states "
           f"{[res.state.split('_')[-1] for res in [ok]] + ['ok'] * len(shifts)})")
@@ -107,7 +112,8 @@ def test_real_keyframes():
     register GOOD with correct relative poses."""
     import glob
     import re
-    session = REPO / "outputs" / "live_session_20261014_110436"
+    # ONEMAP_DATA_ROOT lets a staging copy read the repo session outputs
+    session = Path(os.environ.get("ONEMAP_DATA_ROOT", str(REPO))) / "outputs" / "live_session_20261014_110436"
     frames = []
     for p in sorted(glob.glob(str(session / "keyframes" / "job_*.jpg"))):
         m = re.search(r"job_(\d+)", Path(p).name)
@@ -203,26 +209,42 @@ def test_order_gate():
 
 
 def test_map_fit_stability():
-    """R5-lite: the live crosshair walking away must NOT rescale the fit."""
+    """R5: the live FOV walking away must NOT rescale the fit - FOLLOW keeps it
+    in view by panning only; with follow off it may leave the widget."""
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    global _QT_APP
     from PyQt6.QtWidgets import QApplication
     from src.ui.scan_map_panel import ScanMapPanel
-    app = QApplication.instance() or QApplication(sys.argv)
-    panel = ScanMapPanel()
+    _QT_APP = QApplication.instance() or QApplication(sys.argv[:1])
+    panel = ScanMapPanel(follow=True)
     panel.setGeometry(0, 0, 500, 300)
     fp = SimpleNamespace(job_id=1, x=400, y=300, w=800, h=448, score=0.8,
                          raw_class="MONOLAYER", human_label=None, sweep_id=0)
-    panel.set_data([fp], [], (400, 300))
+    panel.set_data([fp])
+    live = {"x": 400.0, "y": 300.0, "w": 800.0, "h": 448.0, "valid": True, "scale": 1.0}
+    panel.set_live(dict(live))
     panel.grab()   # forces a synchronous full render (works offscreen)
     fit_with_close = panel._fit
-    panel.set_data([fp], [], (400 + 25000, 300 + 18000))  # walked FAR away
+    for x, y in ((400 + 25000, 300 + 18000), (400 - 40000, 300 - 9000)):  # walked FAR
+        live["x"], live["y"] = float(x), float(y)
+        panel.set_live(dict(live))
+        panel.grab()
+        fit_far = panel._fit
+        assert fit_with_close[2] == fit_far[2], \
+            f"fit scale changed with the FOV: {fit_with_close[2]} -> {fit_far[2]}"
+        cx, cy = panel.to_widget_px(x, y)
+        assert 0 <= cx <= 500 and 0 <= cy <= 300, "FOLLOW must pan the FOV back into view"
+    assert panel.zoom == 1.0, "FOLLOW must not zoom"
+    # follow off: the FOV is allowed off-screen (edge marker), fit still fixed
+    panel.set_follow(False)
+    live["x"] = 400.0 + 25000
+    panel.set_live(dict(live))
     panel.grab()
-    fit_far = panel._fit
-    assert fit_with_close[2] == fit_far[2], \
-        f"fit scale changed with crosshair: {fit_with_close[2]} -> {fit_far[2]}"
-    print(f"  map fit stability OK (scale {fit_far[2]:.4f} unchanged while "
-          "crosshair walked away)")
+    assert panel.to_widget_px(live["x"], live["y"])[0] > 500
+    assert panel._fit[2] == fit_with_close[2]
+    print(f"  map fit stability OK (scale {panel._fit[2]:.4f} unchanged while the FOV "
+          "walked 25000 px; FOLLOW pans only)")
 
 
 def main() -> int:

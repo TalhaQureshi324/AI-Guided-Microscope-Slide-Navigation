@@ -41,6 +41,8 @@ ACCEPTED_COLUMNS = [
     "capture_type", "revisit", "duplicate_of", "coverage_state",
     "overlap_prev_pct", "overlap_total_pct",
     "new_coverage_pct", "duplicate_pct",
+    # 2026-12-03 one-map repair: capture-time objective + live pose facts
+    "objective", "map_x_px", "map_y_px", "pose_quality", "provisional",
 ]
 
 RAW_COLUMNS = ["frame_idx", "t_sec", "disp_px", "sharpness", "brightness",
@@ -169,6 +171,11 @@ class LiveSession:
             "overlap_total_pct": round(getattr(j, "overlap_total_pct", 0.0), 4),
             "new_coverage_pct": round(getattr(j, "new_coverage_pct", 0.0), 4),
             "duplicate_pct": round(getattr(j, "duplicate_pct", 0.0), 4),
+            "objective": getattr(j, "objective", ""),
+            "map_x_px": round(getattr(j, "map_x", 0.0), 1),
+            "map_y_px": round(getattr(j, "map_y", 0.0), 1),
+            "pose_quality": getattr(j, "pose_quality", ""),
+            "provisional": bool(getattr(j, "provisional", False)),
         })
         self._acc_file.flush()
         if self.cfg.get("save_masks", False) and j.labels is not None:

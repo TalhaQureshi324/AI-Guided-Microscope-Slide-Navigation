@@ -33,6 +33,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from src.capture.sources import make_source  # noqa: E402
 from src.live.controller import LiveFieldController  # noqa: E402
 from src.live.jobs import JobManager  # noqa: E402
+from src.live.live_pose import LivePoseTracker  # noqa: E402
 from src.live.nav_state import NavigationStateMachine  # noqa: E402
 from src.live.registration import GlobalPoseTracker  # noqa: E402
 from src.live.mosaic import MosaicBuilder  # noqa: E402
@@ -78,7 +79,7 @@ def parse_args() -> argparse.Namespace:
 
 def build_pool(state, cfg, jobmgr: JobManager, session=None, scan_map=None,
                nav_machine=None, tracker=None, mosaic=None, exploration=None,
-               order_gate=None):
+               order_gate=None, live_pose=None):
     """Configurable worker pool: N GPU Cellpose workers + M CPU feature
     workers over one job manager (spec §7/§10 - benchmark before raising)."""
     maskq = _MaskQueue(maxsize=8)
@@ -89,7 +90,8 @@ def build_pool(state, cfg, jobmgr: JobManager, session=None, scan_map=None,
     cpu = [
         FeatureWorker(f"cpu{i + 1}", state, cfg, jobmgr, maskq, session=session,
                       scan_map=scan_map, nav_machine=nav_machine, tracker=tracker,
-                      mosaic=mosaic, exploration=exploration, order_gate=order_gate)
+                      mosaic=mosaic, exploration=exploration, order_gate=order_gate,
+                      live_pose=live_pose)
         for i in range(int(cfg.get("cpu_feature_workers", 2)))
     ]
     return maskq, gpu, cpu
@@ -169,6 +171,11 @@ def main() -> int:
     raster = None
     exploration = ExplorationManager(cfg)
     order_gate = SpatialOrderGate()
+    # THE live map pose (one-map repair, spec §3-§7): every worker and the GUI
+    # share this one object - the capture thread feeds it, everyone else only
+    # hands it trusted anchors
+    pose = LivePoseTracker(cfg)
+    exploration.attach_pose(pose)
     nav = NavigationStateMachine(
         enter_score=cfg.get("navigation", {}).get("enter_score", 0.65),
         exit_score=cfg.get("navigation", {}).get("exit_score", 0.45),
@@ -176,10 +183,13 @@ def main() -> int:
         exit_consecutive_fields=cfg.get("navigation", {}).get("exit_consecutive_fields", 2),
     )
     if args.view_only:
-        # capture worker only (spec §5: prove the feed before Cellpose)
+        # capture worker only (spec §5: prove the feed before Cellpose). The
+        # live pose + scan map still run: the map/tracking never depend on
+        # Auto Analyze or on Cellpose.
         raster = RasterNavigator(cfg)
         capture = CaptureWorker(source, state, controller, cfg, None, session=None,
-                                tracker=tracker, raster=raster)
+                                tracker=tracker, raster=raster, pose=pose,
+                                exploration=exploration)
         capture.start()
     else:
         jobmgr = JobManager(max_manual_queue=cfg.get("max_manual_queue", 20))
@@ -195,12 +205,13 @@ def main() -> int:
         state.session_dir = str(session_dir)
         state.source_label = source.name
         capture = CaptureWorker(source, state, controller, cfg, jobmgr,
-                                session=session, scan_map=scan_map, raster=raster)
+                                session=session, scan_map=scan_map, raster=raster,
+                                pose=pose, exploration=exploration)
         _maskq, gpu_workers, cpu_workers = build_pool(state, cfg, jobmgr, session,
                                                       scan_map=scan_map, nav_machine=nav,
                                                       tracker=tracker, mosaic=mosaic,
                                                       exploration=exploration,
-                                                      order_gate=order_gate)
+                                                      order_gate=order_gate, live_pose=pose)
         if cfg.get("record_enabled"):
             state.recording = True
         capture.start()
@@ -227,7 +238,7 @@ def main() -> int:
     win = MainWindow(state, controller, cfg, session=session,
                      view_only=args.view_only, jobmgr=jobmgr, scan_map=scan_map,
                      nav_machine=nav, tracker=tracker, mosaic=mosaic,
-                     raster=raster, exploration=exploration)
+                     raster=raster, exploration=exploration, live_pose=pose)
     if args.view_only:
         win.statusBar().showMessage("VIEW-ONLY mode: no Cellpose (camera check)")
     win.show()
@@ -269,6 +280,8 @@ def _run_selftest(state, controller, session_dir, args, cfg, source):
         feather_fraction=float(cfg.get("mosaic_feather_fraction", 0.15)))
     raster = RasterNavigator(cfg)
     exploration = ExplorationManager(cfg)
+    pose = LivePoseTracker(cfg)
+    exploration.attach_pose(pose)
     order_gate = SpatialOrderGate()
     nav = NavigationStateMachine(
         enter_score=cfg.get("navigation", {}).get("enter_score", 0.65),
@@ -281,11 +294,13 @@ def _run_selftest(state, controller, session_dir, args, cfg, source):
     state.session_dir = str(session_dir)
     state.source_label = source.name
     capture = CaptureWorker(source, state, controller, cfg, jobmgr,
-                            session=session, scan_map=scan_map, raster=raster)
+                            session=session, scan_map=scan_map, raster=raster,
+                            tracker=tracker, pose=pose, exploration=exploration)
     _maskq, gpu_workers, cpu_workers = build_pool(state, cfg, jobmgr, session,
                                                   scan_map=scan_map, nav_machine=nav,
                                                   tracker=tracker, mosaic=mosaic,
-                                                  exploration=exploration, order_gate=order_gate)
+                                                  exploration=exploration,
+                                                  order_gate=order_gate, live_pose=pose)
     t0 = time.perf_counter()
     capture.start()
     for w in gpu_workers + cpu_workers:
