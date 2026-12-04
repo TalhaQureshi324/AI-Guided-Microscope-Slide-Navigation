@@ -269,9 +269,21 @@ def classify_field(
 ) -> Tuple[str, Dict]:
     """Prototype three-class decision + UNCERTAIN (spec sections 13, 27).
 
-    Evidence-vote design: TOO_THICK / TOO_THIN require at least
-    ``min_signals`` independent signals to agree, so a single feature (e.g.
-    count alone) can never decide the class.
+    Two decision modes:
+
+    * ``count_priority_mode`` (operator directive 2026-11-25, the DEFAULT):
+      the RBC count carries 50% of the decision and all other parameters
+      together carry the remaining 50%.
+        - count inside the gate (800..1000)  -> MONOLAYER outright. No other
+          parameter (crowding degree, cluster fraction, coverage, or the
+          gross-occupancy screen) may overrule an in-gate count.
+        - count above/below the gate         -> the count supplies one half;
+          ONE supporting non-count signal is required for TOO_THICK/TOO_THIN,
+          otherwise UNCERTAIN (never a single-signal decision).
+
+    * legacy evidence-vote mode (``count_priority_mode: false``): TOO_THICK /
+      TOO_THIN require at least ``min_signals`` independent signals to agree,
+      and MONOLAYER needs score >= min AND count in gate.
 
     Gross-occupancy override (2026-10-01, operator-approved): when the cheap
     pre-Cellpose screen reports the frame is mostly dark foreground
@@ -291,7 +303,7 @@ def classify_field(
         and np.isfinite(screen_occupancy)
         and screen_occupancy >= gross_min
     )
-    if screen_gross:
+    if screen_gross and not cls_cfg.get("count_priority_mode", False):
         return TOO_THICK, {
             "thick_signals": {"screen_occupancy_gross": True},
             "thin_signals": {},
@@ -316,6 +328,36 @@ def classify_field(
         "thick_signal_count": int(sum(thick_signals.values())),
         "thin_signal_count": int(sum(thin_signals.values())),
     }
+
+    if cls_cfg.get("count_priority_mode", False):
+        # count carries 50%: in-gate count is decisive and cannot be
+        # overruled; out-of-gate count needs ONE supporting non-count signal
+        # +/- margin absorbs one-cell count jitter at the gate edge (a field
+        # with 799 RBCs is the same territory as one with 805 - without the
+        # margin the class flip-flopped MONOLAYER<->UNCERTAIN between
+        # overlapping captures, painting conflicting-evidence artifacts)
+        margin = float(cls_cfg.get("prototype_count_margin", 0))
+        in_gate = ((cls_cfg["prototype_count_min"] - margin) <= count
+                   <= (cls_cfg["prototype_count_max"] + margin))
+        if in_gate:
+            raw = MONOLAYER
+        elif screen_gross:
+            # clumped network that defeated segmentation (count out of gate)
+            raw = TOO_THICK
+        elif count > cls_cfg["prototype_count_max"] and (
+                thick_signals["coverage_high"]
+                or thick_signals["degree_high"]
+                or thick_signals["large_cluster_dominant"]):
+            raw = TOO_THICK
+        elif count < cls_cfg["prototype_count_min"] and (
+                thin_signals["coverage_low"] or thin_signals["spacing_wide"]):
+            raw = TOO_THIN
+        else:
+            raw = UNCERTAIN
+        return raw, {"thick_signals": thick_signals,
+                     "thin_signals": thin_signals, **evidence,
+                     "count_in_gate": in_gate,
+                     "screen_gross_thick": bool(screen_gross and raw == TOO_THICK)}
 
     if evidence["thick_signal_count"] >= cls_cfg["min_signals"]:
         raw = TOO_THICK

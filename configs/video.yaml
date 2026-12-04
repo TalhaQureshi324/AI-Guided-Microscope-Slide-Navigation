@@ -82,9 +82,12 @@ classification:
   # PROTOTYPE count gate: static-baseline hypothesis (full-frame candidate
   # count, same FOV). NOT validated. Applied to the full-frame count so video
   # fields stay directly comparable with outputs/cpsam_v2_baseline.
-  prototype_count_min: 850        # operator gate 2026-11-25: monolayer = 850-1000
+  prototype_count_min: 800    # operator gate: 800-1000 is monolayer        # operator gate 2026-11-25: monolayer = 850-1000
   prototype_count_max: 1000
-  min_signals: 2                  # independent signals needed for THICK/THIN
+  min_signals: 2
+  count_priority_mode: true
+  prototype_count_margin: 15     # absorb 1-cell count jitter at the gate edge       # 2026-11-25: count in 800-1000 -> MONOLAYER,
+                                  # other parameters can never overrule it                  # independent signals needed for THICK/THIN
   thick_coverage_min: 0.45
   # gross-occupancy override: pre-Cellpose screen dark-foreground
   # fraction at/above which the field is TOO_THICK without needing
