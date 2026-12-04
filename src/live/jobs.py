@@ -104,6 +104,14 @@ class AnalysisJob:
     capture_type: str = "NORMAL"
     duplicate_of: Optional[int] = None
     revisit: bool = False
+    # ---- one-map bookkeeping (2026-12-03, spec §23) --------------------------
+    # A result always belongs to the objective / pose session it was captured
+    # in; delayed workers can never re-base a newer session from these.
+    objective: str = ""                  # "40x" / "100x" at capture time
+    objective_session: int = 0            # LivePoseTracker.session at capture
+    pose_generation: int = 0              # LivePoseTracker.generation at capture
+    pose_quality: str = ""                # anchor quality at capture (ESTIMATED/VERIFIED/...)
+    provisional: bool = False             # weak (cumulative-fallback) placement
 
     @property
     def runtime_sec(self) -> float:
@@ -141,6 +149,13 @@ class JobManager:
         }
         self._auto_pending: Optional[AnalysisJob] = None
         self._lock = threading.Lock()
+        # 2026-12-03: the GPU worker used to POLL take_next() in a tight loop,
+        # re-taking the interpreter lock millions of times per second. On the
+        # 4-core i5-7400 that starved the camera thread down to 3-7 fps (2-3
+        # fps with 8-13 s freezes once the GUI joined in) and stretched feature
+        # extraction from 2 s to 15-20 s. Idle workers now BLOCK on this
+        # condition variable instead of spinning.
+        self._work_available = threading.Condition(self._lock)
         self._next_id = 1
         self._running = 0
         self.completed: deque = deque(maxlen=completed_history)
@@ -158,7 +173,7 @@ class JobManager:
         **meta,
     ) -> Optional[AnalysisJob]:
         """Enqueue a job. Returns the job, or None when refused (queue full)."""
-        with self._lock:
+        with self._work_available:
             job = AnalysisJob(
                 job_id=self._next_id, priority=priority, frame=frame,
                 frame_idx=frame_idx, t_capture=t_capture, status=QUEUED, **meta,
@@ -175,19 +190,30 @@ class JobManager:
                 q.append(job)
             self.all_jobs[job.job_id] = job
             self._next_id += 1
+            self._work_available.notify_all()
             return job
 
-    def take_next(self) -> Optional[AnalysisJob]:
-        """Highest-priority waiting job (MANUAL > FORCED > AUTO latest)."""
-        with self._lock:
-            for prio in ("MANUAL", "FORCED"):
-                if self._manual[prio]:
-                    self._running += 1
-                    return self._manual[prio].popleft()
-            job, self._auto_pending = self._auto_pending, None
-            if job is not None:
+    def _take_next_locked(self) -> Optional[AnalysisJob]:
+        for prio in ("MANUAL", "FORCED"):
+            if self._manual[prio]:
                 self._running += 1
-            return job
+                return self._manual[prio].popleft()
+        job, self._auto_pending = self._auto_pending, None
+        if job is not None:
+            self._running += 1
+        return job
+
+    def take_next(self, timeout: Optional[float] = None) -> Optional[AnalysisJob]:
+        """Highest-priority waiting job (MANUAL > FORCED > AUTO latest).
+
+        Blocks up to ``timeout`` seconds (forever when None) when no work is
+        waiting - an idle GPU worker sleeps here instead of spinning."""
+        with self._work_available:
+            job = self._take_next_locked()
+            if job is not None or timeout is None:
+                return job
+            self._work_available.wait(timeout)
+            return self._take_next_locked()
 
     def has_work(self) -> bool:
         with self._lock:
@@ -231,6 +257,11 @@ class JobManager:
                     "raw_class": j.raw_class, "score": j.score,
                     "human_label": j.human_label, "runtime": j.runtime_sec,
                     "error": j.error,
+                    # capture-time facts (spec §23): which objective / pose
+                    # session this job belongs to
+                    "objective": getattr(j, "objective", ""),
+                    "objective_session": getattr(j, "objective_session", 0),
+                    "pose_generation": getattr(j, "pose_generation", 0),
                 })
             return rows
 
