@@ -657,3 +657,432 @@ index — **MSMF is the working backend**; launch with `--backend msmf`.
 Section 9 documents an experiment kept OUTSIDE the main pipeline by design
 (`SIFT Approach/` — the user's dedicated folder for the SIFT registration
 approach). Existing pipeline code was not modified.
+
+## 12. Spatial direction fix + Phase 14A revert (2026-11-25, LOCAL/UNCOMMITTED)
+
+Physical testing of the big Phase 14A continuous-tracking overhaul (attempted
+2026-11-25, never committed) showed it BROKE what previously worked: the
+tracker's LOST state and the orientation-signature gate REFUSED fields, so
+captured monolayer frames disappeared from the scan map (red/uncertain
+footprints showed, monolayer ones did not = "missing regions" regression).
+Operator decision: REVERT the whole overhaul (git checkout of the 10 touched
+files + deletion of the 5 new modules; never committed) and keep only a
+minimal direction repair on the previously-working pipeline.
+
+**Kept fix - map direction (one convention flip, two measurement points):**
+operator measured knob-RIGHT moved the map frame LEFT: image CONTENT runs
+opposite to the VIEW on this optics, and the pipeline had been accumulating
+raw content displacement as FOV displacement. New flag
+`registration.invert_map_directions: true` in configs/live.yaml; negation
+applied (a) in CaptureWorker._process_frame right after per-frame
+displacement (so cumulative displacement, sweep anchors, stale logic and map
+poses ALL share the VIEW convention) and (b) in GlobalPoseTracker for the
+field-to-field chain, the loop-closure snap and the coverage-preview hint
+directions (movement_hint arrows now calibrated to operator view directions).
+Synthetic ground-truth check: view right (content -40) -> map +40.0 EXACT,
+view-down -> +30.0, return -> 0.0. Phase 13 regression ALL PASSED.
+
+**Monolayer frames on the scan map:** restored by the revert itself - the
+14A refusal paths were what deleted them; every registered field lands on
+the map again (MONOLAYER = green footprint, TOO_THICK red, TOO_THIN blue,
+UNCERTAIN amber, human-labeled = white corner tick).
+
+Known behaviour of the reverted pipeline (accepted for now): no continuous
+tracking between captures (positions update at capture points), registration
+confidence still phases on self-similar monolayer content, and directions
+are fixed by the single operator measurement rather than a calibration
+wizard (re-run the wizard idea only if the setup changes; the flag in
+configs flips it without code changes). LOCAL/UNCOMMITTED per operator
+instruction - commit after physical re-test.
+
+## 13. Count-priority monolayer classification (2026-11-25, LOCAL/UNCOMMITTED)
+
+Operator decision after field job #8 (933 RBC candidates - visually a clean
+monolayer - was classified TOO_THICK by the legacy 2-of-4 vote on crowding
+degree 2.70 and largest cluster 95%): **RBC count is the dominant signal**.
+New rule (config `classification_cfg.count_priority_mode: true` in BOTH
+live.yaml and video.yaml, with the gate widened to **800-1000**):
+
+- count inside 800..1000  -> MONOLAYER outright. NO other parameter (crowding
+  degree, cluster fraction, coverage, score, or the gross-occupancy screen)
+  may overrule an in-gate count.
+- count > 1000            -> TOO_THICK only with ONE supporting non-count
+  signal (coverage > 0.45 / degree > 1.8 / cluster > 0.75), else UNCERTAIN.
+- count < 800             -> TOO_THIN only with ONE supporting thin signal
+  (coverage < 0.25 / NN/diam > 1.35), else UNCERTAIN.
+- segmentation-blind clumped networks keep their protection: count falls far
+  OUT of the gate there, and the gross-occupancy override (>= 0.55) still
+  returns TOO_THICK(screen).
+
+Rationale = the operator's "50% to count, 50% to the rest": the in-gate
+count wins its half outright and the other half can never out-vote it;
+out-of-gate the count is one half and needs one agreeing signal. Legacy
+2-of-4 evidence-vote mode is preserved behind `count_priority_mode: false`.
+Verified on job #8's exact numbers (933/deg 2.70/cluster 0.95/cov 38.3% ->
+MONOLAYER) + edge cases: 950-with-everything-thick -> MONOLAYER, 1100-clean
+-> UNCERTAIN, 1100+dense -> TOO_THICK, 700-clean -> UNCERTAIN, 700+thin ->
+TOO_THIN, clump+screen -> TOO_THICK(screen). LOCAL/UNCOMMITTED.
+
+## 14. Registration-failure fallback: never drop a captured field (2026-12-02, LOCAL/UNCOMMITTED)
+
+Root cause of "monolayer detected but its frame missing from the scan map"
+(user session 121011: jobs 3/4/5 all MONOLAYER, all REGISTRATION_FAILED via
+PHASE_CORR conf 0.00, none placed; jobs 1/2 placed fine). Mechanism: the
+operator swept ~800 px between captures at 40x - MORE than the camera frame
+width - so field-to-field phase/ORB had zero overlap to match and failed,
+and the Phase-7 rule "failed fields never enter the trusted map" deleted
+exactly the monolayer fields. Fix (registration.py): when field-to-field
+registration FAILS on a non-featureless frame, the field is now PLACED by
+chaining the per-frame cumulative displacement from the reference field's
+capture-time cumulative (`pose = ref.pose + job.cum - ref.cum`, state
+REGISTRATION_WEAK, method CUMULATIVE_FALLBACK, conf 0.2). Cumulative is
+VIEW-convention (section 12 sign fix) and tracks between captures at any
+distance, so the approximate position is always available; later successful
+registrations / map snaps still correct drift. FieldReg now stores the
+capture-time cumulative. Featureless frames (std < 3) still fail outright
+(garbage camera output is never placed). Verified: unrelated-texture pair
+registration fails -> field placed at -800,+15 exactly as the cumulative
+says; featureless still refused; phase13 regression ALL PASSED.
+
+Operator technique for reliable registration (told to user): move ~1/4-1/3
+of the screen width between captures (overlap visible), stop 1-2 s to
+settle, then CAPTURE; check the job's "registration: GOOD/WEAK via ..."
+line. LOCAL/UNCOMMITTED.
+
+## 15. Clean scan map: rings off, stable gate, confident-only boundary (2026-12-02, LOCAL/UNCOMMITTED)
+
+Operator complaint: yellow circles + dangling green lines on the scan map.
+Identified: (1) yellow circles = Phase 11 conflicting-evidence amber rings,
+firing because overlapping captures of the SAME territory flip-flopped
+MONOLAYER<->UNCERTAIN at the count-gate edge (job #38: 799 RBCs = 1 cell
+under the 800 gate vs #37 in-gate); (2) green dangling lines = the Phase 4
+boundary contour fragmented by that flip-flop plus weak cumulative-fallback
+placements. Fixes: (a) conflict rings no longer drawn (data kept);
+(b) `prototype_count_margin: 15` - count-priority in-gate check becomes
+785..1015 so one-cell jitter cannot flip the class (strict gate still used
+for out-of-gate THICK/THIN voting); (c) `green_min_reg_confidence: 0.5`
+(configs/live.yaml scan_map block) - the boundary green is computed from
+confidently-registered MONOLAYER fields only; cumulative-fallback fields
+(conf 0.2) still show as green FOOTPRINTS but cannot fragment the boundary.
+Verified: 799 RBCs (job #38 exact) -> MONOLAYER; 1016+dense -> TOO_THICK;
+phase13 ALL PASSED. Result: scan map = clean class-colored footprints +
+green boundary around confidently-mapped monolayer territory.
+LOCAL/UNCOMMITTED.
+
+## 16. Vertical direction + stationary drift + clean green boundary (2026-12-02, LOCAL/UNCOMMITTED)
+
+Second operator feedback round: (1) vertical knob movement tracked poorly,
+(2) extra green lines still on the map, (3) stationary captures placed
+slightly away from the previous field.
+
+Root causes + fixes:
+- **Vertical**: the section-12 fix negated BOTH axes; empirically only X is
+  inverted on this optics (original raw pipeline had Y correct), so negating
+  Y broke it. Fix: per-axis flags `registration.invert_map_x: true`,
+  `invert_map_y: false` applied at both measurement points (capture
+  accumulation + registration chain/snap/preview). Synthetic check: view
+  right -> map +40 (X), vertical passes through raw (= the original correct
+  behaviour), return -> 0.
+- **Stationary drift**: the per-frame accumulator had NO deadband - +/-1-2 px
+  phase-correlation jitter per frame accumulated while parked, and
+  failed-registration fallback placements inherited the whole drift integral
+  (fields placed "a bit further" with no movement). Fix:
+  `registration.motion_deadband_px: 2.0` - displacement below the deadband
+  contributes zero to the cumulative position.
+- **Green lines**: TWO drawing sources remained - (a) the monolayer-union
+  "boundary" was hand-rolled as dozens of eps-offset short segments around
+  each union rect (stray segments everywhere), (b) the Phase 4
+  confidence-grid contour polylines still rendered, (c) the Phase 11
+  semantic translucent underlay also rendered. Fixes: replaced (a) with ONE
+  clean union outline via QPainterPath(WindingFill)+simplified() (adjacent
+  rects inflated 0.7 widget px to merge); (b) and (c) are no longer drawn.
+  The scan map now renders: mosaic base, sweep trails, translucent green
+  monolayer union fill + ONE green outline, gap rectangles, class-colored
+  footprints, crosshair. Rings/contours/semantic underlay/conflict markers
+  are all gone.
+Phase 13 regression ALL PASSED after each step. LOCAL/UNCOMMITTED.
+
+## 17. Honest gap boxes + sliver-free monolayer outline (2026-12-02, LOCAL/UNCOMMITTED)
+
+Third operator feedback round: (1) UNSCANNED GAP rectangles included areas
+that WERE scanned, (2) short green "legs" hung under the monolayer footprints.
+
+- (1) Gap boxes are the BOUNDING BOX of unscanned grid cells; for diagonal or
+  jagged pockets the box covers mostly scanned cells. Fix:
+  `coverage_summary` now reports only COMPACT holes (unscanned fill of the
+  bounding box >= 0.5). Genuinely unscanned pockets still report (verified:
+  staircase-sweep pockets with fill 0.60 still reported; boxes dominated by
+  scanned cells suppressed).
+- (2) The legs = outlines of sliver rectangles: the y-scanline union
+  decomposes slightly-misaligned footprints into thin vertical slices, and
+  the QPainterPath outline traced each slice. Fix:
+  `merge_close_rects(rects, tol)` in scan_map_panel.py merges rects whose
+  boxes touch within tol (tol = max(24 px, 6% of union bbox perimeter))
+  before fill + outline; verified staircase+sliver input merges to ONE rect
+  while distant patches stay separate.
+LOCAL/UNCOMMITTED.
+
+## 18. Monolayer stitch export + 100x objective enabled (2026-12-02, LOCAL/UNCOMMITTED)
+
+Operator asked: (a) stitch all monolayer-detected images together, (b) 40x
+survey -> 100x exploration with the scan-map frame size adjusted.
+
+- (a) The live RGB mosaic (Phase 9) already stitches EVERY accepted field
+  under the map footprints and exports to <session>/mosaic_exports/. NEW:
+  `scripts/export_monolayer_stitch.py` - standalone exporter that reads a
+  session's scan_map.json, takes MONOLAYER (not demoted) fields only, loads
+  their saved keyframes and blends them at their registered positions with
+  the same feathered MosaicBuilder -> <session>/monolayer_stitch/mosaic.png.
+  Verified on session 144934: 7 monolayer fields -> one seamless ~2600 px
+  monolayer strip.
+- (b) Phase 13 HIGH-MAG EXPLORATION already implements the whole concept
+  (FINALIZE SURVEY MAP freezes the 40x map + monolayer mask; objective combo;
+  frame/pose scaled by pixels_per_micron ratio; INSIDE/NEAR/OUTSIDE
+  containment guidance; revisit points; RELOCATE HERE). Config was still
+  10x-referenced with no 100x entry -> changed to
+  `reference_objective: "40x"` and added
+  `"100x": pixels_per_micron 9.8` from the MEASURED SIFT ratio (2.45x vs 40x,
+  nominal 2.5x - section 9 experiment). Physics: the 100x frame covers
+  ~1/2.45 linearly = ~16.6% of a 40x frame's area. Workflow: finalize the
+  40x survey BEFORE switching objectives; never remove/rotate the slide in
+  between (image-only pose); use GENERATED revisit points at 100x.
+Phase 13 regression ALL PASSED. LOCAL/UNCOMMITTED.
+
+## 19. Stitch clarity + scrollable sidebar (2026-12-02, LOCAL/UNCOMMITTED)
+
+Operator feedback: (1) the exported monolayer mosaic looked washed out with
+ghosted "moved" cells, (2) the sidebar characteristics panel collapsed into
+overlapping rows / got cut off on short windows.
+
+- (1) Cause: MosaicBuilder's weighted AVERAGE blended overlapping captures
+  with slightly different camera auto-exposure and a few px registration
+  offset -> desaturated colours + ghost-double cells. Fix: the monolayer
+  exporter now uses SEQUENTIAL COMPOSITING (painter's algorithm): frames in
+  capture order, fully opaque interiors, narrow 12% feathered edges,
+  confidence-weighted. Result: full-colour crisp cells, soft seams only.
+- (2) Cause: the entire right sidebar was one fixed-width QWidget with no
+  scroll - on short windows Qt squeezed the metrics QGridLayout into
+  overlapping rows and cut the HIGH-MAG EXPLORATION section off. Fix: the
+  sidebar panel now lives inside a QScrollArea (fixed width 404 incl.
+  scrollbar, widgetResizable) - nothing overlaps, the exploration section is
+  reachable by scrolling.
+Phase 13 regression ALL PASSED. LOCAL/UNCOMMITTED.
+
+## 20. Sidebar minimum height + objective-scaled map FOV (2026-12-02, LOCAL/UNCOMMITTED)
+
+Fourth operator feedback round: (1) the sidebar metrics STILL collapsed into
+overlapping rows on short windows despite the scroll area (Qt resized the
+panel below its content minimum and squeezed the grid), (2) selecting 100x in
+the objective combo did not change the frame box on the scan map.
+
+- (1) Fix: `panel.setMinimumHeight(panel.sizeHint().height())` (+ minimum
+  width) locked after construction - the scroll area now MUST scroll instead
+  of compressing; metrics can never overlap at any window size.
+- (2) Fix: the scan-map FOV box now scales by the objective ratio
+  (ppm_reference / ppm_active from survey.objectives): selecting 100x
+  shrinks the dashed current-view box to ~41% linear (~17% area) of the 40x
+  frame - the operator SEES how little of the 40x field the 100x view
+  covers. Ratio read from config each tick; falls back to 1.0 when the
+  active objective equals the reference.
+Note for the operator: for full 100x exploration (positions on the 40x map,
+containment, revisits) the survey must be FINALIZED at 40x first - the
+sidebar shows "survey: NOT FINALIZED" otherwise (by design, honesty).
+Phase 13 regression ALL PASSED. LOCAL/UNCOMMITTED.
+
+## 21. Two-column sidebar UI: 100x always visible (2026-12-02, LOCAL/UNCOMMITTED)
+
+Operator: the HIGH-MAG EXPLORATION section (with the 100x selector) sat below
+the visible area behind scrolling - "give me a button for 100x, everything
+should be seen, change structure if required".
+
+UI restructure (main_window.py): the right sidebar panel widened 380 -> 780 px
+and split into TWO columns - LEFT: LIVE ANALYSIS header + all metric rows +
+ANALYSIS JOBS + keys line; RIGHT: SCAN MAP (zoom buttons + panel) + a new
+HIGH-MAG EXPLORATION block with BIG always-visible "40x" / "100x" toggle
+buttons (44 px, green highlight on the active one) above the objective combo
+(combo stays the single source of truth; buttons just set it), calibration
+line, FINALIZE SURVEY MAP, survey status, navigation label, GENERATE /
+GO TO NEXT, RELOCATE HERE, revisit list. QScrollArea safety net kept (width
+808) for very short windows. Button highlight syncs in
+_on_objective_changed. Everything fits ~950 px window height: no scrolling
+needed for any control. Offscreen smoke: buttons render, 100x click switches
+the exploration objective. Phase 13 regression ALL PASSED.
+LOCAL/UNCOMMITTED.
+
+## 22. 100x exploration FOV box lives on the 40x map (2026-12-02, LOCAL/UNCOMMITTED)
+
+Operator request: at 100x the small view box (already scaled to ~41% linear
+of the 40x frame) must sit INSIDE the detected monolayer block on the scan
+map and MOVE as they navigate - "in 40x we detect this as monolayer, in 100x
+we keep navigating inside that detected monolayer".
+
+Fix: ScanMapPanel.set_current(pos) override + main_window._panel_tick feeds
+state.exploration["pose_scan"] (the high-mag field's SURVEY pose from Phase
+13 chain anchoring) into it every tick. The box position now follows the
+100x navigation in survey coordinates; without a pose yet (before the first
+successful 100x capture / RELOCATE) the normal crosshair stays. Operator
+workflow: 40x sweep -> FINALIZE -> 100x button -> RELOCATE HERE once (finds
+the current frame on the frozen mosaic) -> navigate: the small box moves
+inside the green block, sidebar shows INSIDE/NEAR/OUTSIDE + um guidance.
+Offscreen smoke (exploration pose -> render) + phase13 ALL PASSED.
+LOCAL/UNCOMMITTED.
+
+## 23. ONE map: 100x captures as scaled footprints inside the 40x block (2026-12-02, LOCAL/UNCOMMITTED)
+
+Operator: "I do not need separate scan maps - we scan at 40x; at 100x the
+same map tells the live frame, size reduced as we zoom in." Implemented:
+- `should_handle` routes by OBJECTIVE only (no finalize requirement);
+  `high_mag_active`/`map_scale` compare against the REFERENCE objective ppm
+  from config (survey-independent; lazy high-mag chain creation in
+  process_field; NOTE: active_cal/objectives acquire the manager lock - do
+  NOT call them while holding it, threading.Lock is non-reentrant).
+- AUTO-ANCHOR: the first 100x capture anchors at the last known 40x field
+  position (anchor_provider = last scan-map field, wired in FeatureWorker);
+  RELOCATE HERE still corrects. set_anchor called OUTSIDE the manager lock.
+- FeatureWorker exploration branch: each 100x capture is added to the SAME
+  scan map as a SCALED footprint (labels resized by ref/active ratio ~0.408
+  -> ~327x183 px at 800-wide) at its survey pose; MONOLAYER small fields
+  fold into the monolayer layer (green), UNCERTAIN ones never demote 40x
+  territory.
+Verified: anchor at switch point, second capture at anchor, 100x content
++100px -> map -40.8 px (scaled, view convention); phase13 ALL PASSED.
+LOCAL/UNCOMMITTED.
+
+## 24. One-map repair: reliable 40x tracking + 40x -> 100x navigation (2026-12-03, LOCAL/UNCOMMITTED)
+
+Formal prompt "Critical Scan Map Restoration and 40x -> 100x Monolayer
+Navigation Repair" applied after an independent audit (10 issues). Sections
+22-23 above describe the REVERTED attempt; this section replaces their
+mechanism. Nothing is committed.
+
+ROOT CAUSES FOUND (measured, not guessed)
+- "Knobs do not move the rectangle" was mostly NOT map logic: GPUWorker's
+  idle loop (`job = take_next(); if job is None: continue`, introduced with
+  `setswitchinterval` at commit 55f5288) spun on one core re-taking the GIL.
+  On the 4-core i5-7400 that starved the camera thread to 3-7 fps headless
+  (2-3 fps with 8-13 s freezes with the GUI up) and stretched feature
+  extraction from 2 s to 15-20 s. Sessions before 55f5288 ran 46-49 fps.
+  Fix: JobManager.take_next(timeout) blocks on a threading.Condition;
+  GPUWorker waits 0.25 s per loop. Real camera probe after the fix (dark
+  room, 800x448): 22-27 fps, worst inter-frame gap 113 ms, zero freezes.
+- Frame-to-frame deadband: every frame was compared with the previous one, so
+  slow drift (0.5 px/frame) was discarded 83% of the time. Now the frame is
+  measured against a STABLE REFERENCE frame that is only replaced after the
+  view moved >= 12 px (reference_min_px; replacing it every 2-3 px step
+  amplified sub-pixel bias, 16% loss at 0.5 px/frame).
+- READY pressed before the turret turned (found by a real-timer GUI smoke,
+  ~50% of runs): old-objective frames look "stable", became the reference,
+  and 100x tracking died (LOST) until reset. Fix: re-lock - untrusted
+  tracking re-arms on a view that is still for 5 frames, whenever LOST or
+  within 60 frames after READY. A verified anchor is downgraded to ESTIMATED
+  after a loss (motion while untracked is unknowable).
+- to_um MULTIPLIED by pixels_per_micron (400 px read as 1600 um, not 100).
+  Now divides, everywhere (Calibration, SurveyReference, containment).
+- Pre-existing: test_spatial_repair asserted the pre-November sign
+  convention (-(dx,dy)); the job list was built oldest-first so the newest
+  results were hidden at the bottom; 4 px hysteresis never engaged against
+  20 px grid cells.
+
+DESIGN (spec sections 3-37)
+- TWO pipelines. Pipeline 1 (never waits for analysis): src/live/live_pose.py
+  LivePoseTracker - phase correlation vs the stable reference, confidence
+  gate (response >= 0.20; overlap NCC >= 0.88 falling to 0.70 with shift;
+  unusable below 0.55), wrap-free padded rescue when plain fails, deadband on
+  the REFERENCE-relative displacement, per-axis view convention
+  (invert_map_x: true, invert_map_y: false), objective scale applied EXACTLY
+  ONCE (map px = reference-objective camera px; 100x = camera x 0.408 =
+  327x183 for an 800x448 frame). Pipeline 2 (Cellpose/feature workers) only
+  hands over TRUSTED anchors.
+- ONE origin: live = anchor_pose + (cum - anchor_cum). A 40x registration
+  anchor is the job's CAPTURE-TIME cumulative; a 100x capture is placed at
+  its capture-time live pose; anchors are only accepted from the current
+  objective session + reset generation, so delayed or old-objective jobs can
+  never move the live pose.
+- Objective transition state machine: SURVEY_40X -> SWITCHING_TO_100X ->
+  WAITING_FOR_STABLE_OPTICS -> LOCALIZING -> EXPLORING_100X (and back).
+  Clicking an objective saves the trusted state (live pose, frame, FOV,
+  cumulative, quality) and FREEZES translation; the old objective/scale stay
+  active until the operator presses OBJECTIVE READY; clicking the active
+  objective cancels. Captures (manual, A, AUTO) are refused mid-switch and
+  the GUI says so.
+- Position verification (src/live/survey.py verify_pose, shared by the
+  READY thread and RELOCATE): to 100x, scale-assisted SIFT of the live view
+  inside the 40x frame saved at the switch (src/live/cross_mag.py, 118
+  inliers on the real pair, 150-230 ms, 5 negative controls refused), else
+  the frozen mosaic; back to 40x, phase correlation against recent GOOD
+  survey fields. Labels: TRACKING VERIFIED / ESTIMATED POSITION / POSITION
+  UNKNOWN - dead reckoning is never shown as verified.
+- ONE authoritative monolayer region (src/live/region.py RegionMask): built
+  from confident, non-provisional 40x MONOLAYER footprints (or the frozen
+  survey), no gap filling. The SAME mask draws the green layer and computes
+  containment. Full-footprint containment states: FULLY INSIDE /
+  APPROACHING EDGE (40 px = 10 um margin) / PARTIALLY OUTSIDE / OUTSIDE /
+  ENTERING UNSCANNED / POSITION UNKNOWN, with direction + distance in um
+  (px / px-per-um) toward the nearest place the whole FOV fits.
+- Banner = three scoped lines that cannot contradict: FOV vs mapped
+  monolayer (100x) or the REGION auto-confirmed machine (40x); FIELD result
+  with age/STALE; POSE quality. A stale field never backs a green banner.
+- Separate 100x layer: captured fields (purple) + observed trail, coverage
+  as a spatial union (never double counted). 100x results are never
+  classified ("n/a (100x field)") and never touch the 40x survey, mosaic,
+  monolayer evidence or nav machine.
+- Cumulative-fallback 40x fields are PROVISIONAL: dashed, out of the mosaic
+  and the trusted mask until a later GOOD registration re-measures them.
+- Map panel: explicit view transform (zoom about centre, drag pan), FOLLOW
+  pans only and never rescales, CENTER ON FOV, off-screen edge marker,
+  white 40x FOV / cyan 100x FOV / dashed grey when the position is unknown
+  (always drawn, never hidden). Green monolayer drawn above the footprints.
+  Panel widened (min 900 px; the analysis column collapses with the arrow
+  button -> 888 px map). 10x has no button.
+
+FILES (13 modified, 4 new; all local/uncommitted)
+- NEW src/live/live_pose.py, src/live/region.py, src/live/cross_mag.py,
+  scripts/test_one_map.py
+- src/ui/workers.py (pipeline 1 per frame, job tagging, explore commit,
+  provisional promotion, idle wait), src/ui/main_window.py (rewritten GUI
+  logic), src/ui/scan_map_panel.py (rewritten), src/ui/state.py,
+  src/live/{jobs,registration,scan_map,survey,session}.py,
+  configs/live.yaml (tracking + explore blocks; fallback_into_mosaic false),
+  scripts/live_app.py (ONE LivePoseTracker shared by capture, feature
+  workers and the GUI), scripts/test_phase13.py, test_spatial_repair.py.
+
+VALIDATION (automated; NO physical test was performed)
+- scripts/test_one_map.py: 30 groups, ALL PASSED (~28 s). Slow drift 100.1
+  px for 0.5 px/frame x 200; parked drift 0.00 px over 300 frames (0.00 on a
+  real keyframe); real overlapping pair pose error (0.0, 0.0); four
+  directions; blur hold + exact catch-up; switch isolation, cancel, return
+  without reset; delayed/old-session jobs; provisional -> promoted (60 px
+  error corrected); GPU idle 0.000 CPU-s; banner scopes; all containment
+  states; panel follow/off-screen/colours; view-transform invariance;
+  microns; SIFT on the real images; frozen map preserved; coverage union;
+  full offscreen GUI window flow; re-lock; performance.
+- scripts/test_phase13.py ALL PASSED, scripts/test_spatial_repair.py ALL
+  PASSED (both in the repo).
+- Performance (i5-7400, real 800x448 keyframe): tracking 4.6-5.8 ms/frame,
+  capture pipeline 8.5-12.9 ms/frame, containment 0.33 ms/tick, banner 2 us,
+  panel paint 3.6-3.9 ms with 60 fields + 24 explored fields, SIFT anchor
+  ~160-230 ms.
+- Real-timer offscreen GUI smoke (click -> READY -> SIFT VERIFIED -> 120 px
+  jump at 100x caught at 119.8): 6/6 clean after the re-lock fix.
+- Operator test (2026-12-04): ran this build on the real microscope
+  (python scripts/live_app.py --source camera:0 --backend msmf, camera
+  800x448 @ 30 fps) and reported it working to their satisfaction - "one of
+  the major issues that was supposed to be resolved". No itemised A-H
+  results were recorded. During the automated probe the camera had been in
+  the dark (grey mean 5.8) and the tracker correctly reported POSITION
+  UNKNOWN there.
+
+KNOWN LIMITS
+- Absolute um depend on configured px/um (4.0 estimated at 40x, 9.8 measured
+  for 100x); ratios are exact.
+- Motion while the tracker is LOST is not recovered; the anchor is marked
+  ESTIMATED - press RELOCATE HERE or capture a field.
+- The GUI still does not pass `tracker` to CaptureWorker, so Phase 8
+  coverage/raster hints in the viewport stay off (pre-existing; one-line
+  change in scripts/live_app.py if wanted).
+- Phase 8 preview / raster hints unchanged; RL not touched.
+
+RUN: python scripts/live_app.py  |  python scripts/test_one_map.py  |
+     python scripts/test_phase13.py  |  python scripts/test_spatial_repair.py
+Backup of the pre-change tree: %TEMP%\zcode_backup_2026-12-03_pre_onemap.
+LOCAL/UNCOMMITTED.
