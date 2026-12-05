@@ -1,0 +1,258 @@
+[policy] observation model = the classifier's measured output on unseen slides (leave-one-slide-out levels):
+    true THIN : level mean 0.81  std 0.10  min 0.70  max 1.00  (n=33)
+    true MONO : level mean 1.00  std 0.05  min 0.91  max 1.12  (n=37)
+    true THICK: level mean 1.14  std 0.05  min 1.05  max 1.23  (n=30)
+[policy] level calibration (thin, mono, thick raw means): (0.813, 1.001, 1.137)
+[policy] training Q-learning for 600000 episodes (240 states x 2 actions)
+    episode   40000  eps 0.89  success  69.9%  mean steps 11.85  normal  73.2%  reversed  66.7%
+    episode   80000  eps 0.79  success  69.3%  mean steps 7.29  normal  96.1%  reversed  41.7%
+    episode  120000  eps 0.68  success  92.2%  mean steps 15.01  normal  94.2%  reversed  90.1%
+    episode  160000  eps 0.58  success  61.4%  mean steps 14.93  normal  66.8%  reversed  56.1%
+    episode  200000  eps 0.47  success  61.4%  mean steps 14.93  normal  66.8%  reversed  56.1%
+    episode  240000  eps 0.37  success  98.4%  mean steps 12.25  normal  99.3%  reversed  97.5%
+    episode  280000  eps 0.26  success  98.5%  mean steps 12.19  normal  99.3%  reversed  97.6%
+    episode  320000  eps 0.16  success  69.1%  mean steps 7.36  normal  97.6%  reversed  40.9%
+    episode  360000  eps 0.05  success  98.4%  mean steps 12.25  normal  99.3%  reversed  97.5%
+    episode  400000  eps 0.05  success  98.4%  mean steps 12.25  normal  99.3%  reversed  97.5%
+    episode  440000  eps 0.05  success  98.5%  mean steps 12.19  normal  99.3%  reversed  97.6%
+    episode  480000  eps 0.05  success  98.5%  mean steps 12.19  normal  99.3%  reversed  97.6%
+    episode  520000  eps 0.05  success  98.5%  mean steps 12.19  normal  99.3%  reversed  97.6%
+    episode  560000  eps 0.05  success  98.5%  mean steps 12.19  normal  99.3%  reversed  97.6%
+    episode  600000  eps 0.05  success  98.5%  mean steps 12.19  normal  99.3%  reversed  97.6%
+[policy] best snapshot: episode 440000 (validation success 98.5%)
+
+[policy] learned policy:
+level      last move trend      | RL action hand rule decided by |   RIGHT    LEFT
+EMPTY      NONE      AT_END     | RIGHT     RIGHT     rule       |    0.00    0.00
+EMPTY      NONE      STILL_END  | RIGHT     RIGHT     rule       |    0.00    0.00
+EMPTY      RIGHT     AT_END     | LEFT      LEFT      rule       |   -8.05   -7.58
+EMPTY      RIGHT     STILL_END  | RIGHT     RIGHT     rule       |   -8.56   -8.67
+EMPTY      LEFT      AT_END     | RIGHT     RIGHT     rule       |   -7.58   -8.05
+EMPTY      LEFT      STILL_END  | LEFT      LEFT      rule       |   -8.67   -8.56
+EMPTY      UP        AT_END     | RIGHT     DOWN      rule       |    0.00    0.00
+EMPTY      UP        STILL_END  | RIGHT     DOWN      rule       |    0.00    0.00
+EMPTY      DOWN      AT_END     | RIGHT     UP        rule       |    0.00    0.00
+EMPTY      DOWN      STILL_END  | RIGHT     UP        rule       |    0.00    0.00
+THIN_FAR   NONE      UNKNOWN    | LEFT      LEFT      Q-table    |   -1.75   -1.75
+THIN_FAR   NONE      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   NONE      AWAY       | LEFT      LEFT      rule       |    0.00    0.00
+THIN_FAR   NONE      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   NONE      CROSSED    | LEFT      LEFT      rule       |    0.00    0.00
+THIN_FAR   NONE      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   NONE      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   NONE      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   RIGHT     UNKNOWN    | LEFT      RIGHT     Q-table    |   -3.13   -1.52
+THIN_FAR   RIGHT     TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THIN_FAR   RIGHT     AWAY       | LEFT      LEFT      rule       |   -5.21   -1.18
+THIN_FAR   RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |   -1.95   -2.39
+THIN_FAR   RIGHT     CROSSED    | LEFT      LEFT      rule       |   -7.05    1.42
+THIN_FAR   RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THIN_FAR   RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THIN_FAR   RIGHT     FROM_END   | RIGHT     RIGHT     Q-table    |   -2.36   -5.63
+THIN_FAR   LEFT      UNKNOWN    | RIGHT     LEFT      Q-table    |   -1.52   -3.13
+THIN_FAR   LEFT      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   LEFT      AWAY       | RIGHT     RIGHT     rule       |   -1.18   -5.21
+THIN_FAR   LEFT      FLAT       | LEFT      LEFT      Q-table    |   -2.39   -1.95
+THIN_FAR   LEFT      CROSSED    | RIGHT     RIGHT     rule       |    1.42   -7.05
+THIN_FAR   LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   LEFT      FROM_END   | LEFT      LEFT      Q-table    |   -5.63   -2.36
+THIN_FAR   UP        UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   UP        TOWARD     | LEFT      UP        fallback   |    0.00    0.00
+THIN_FAR   UP        AWAY       | LEFT      DOWN      rule       |    0.00    0.00
+THIN_FAR   UP        FLAT       | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   UP        CROSSED    | LEFT      DOWN      rule       |    0.00    0.00
+THIN_FAR   UP        AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   UP        STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   UP        FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   DOWN      UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   DOWN      TOWARD     | LEFT      DOWN      fallback   |    0.00    0.00
+THIN_FAR   DOWN      AWAY       | LEFT      UP        rule       |    0.00    0.00
+THIN_FAR   DOWN      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   DOWN      CROSSED    | LEFT      UP        rule       |    0.00    0.00
+THIN_FAR   DOWN      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   DOWN      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_FAR   DOWN      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  NONE      UNKNOWN    | LEFT      LEFT      Q-table    |    0.66    0.66
+THIN_NEAR  NONE      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  NONE      AWAY       | LEFT      LEFT      rule       |    0.00    0.00
+THIN_NEAR  NONE      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  NONE      CROSSED    | LEFT      LEFT      rule       |    0.00    0.00
+THIN_NEAR  NONE      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  NONE      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  NONE      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |    3.74   -1.25
+THIN_NEAR  RIGHT     TOWARD     | RIGHT     RIGHT     Q-table    |    4.67   -2.82
+THIN_NEAR  RIGHT     AWAY       | LEFT      LEFT      rule       |    0.00    0.00
+THIN_NEAR  RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |    3.88    0.40
+THIN_NEAR  RIGHT     CROSSED    | LEFT      LEFT      rule       |    2.24    3.53
+THIN_NEAR  RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THIN_NEAR  RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THIN_NEAR  RIGHT     FROM_END   | RIGHT     RIGHT     Q-table    |   -3.52   -6.25
+THIN_NEAR  LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -1.25    3.74
+THIN_NEAR  LEFT      TOWARD     | LEFT      LEFT      Q-table    |   -2.82    4.67
+THIN_NEAR  LEFT      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00
+THIN_NEAR  LEFT      FLAT       | LEFT      LEFT      Q-table    |    0.40    3.88
+THIN_NEAR  LEFT      CROSSED    | RIGHT     RIGHT     rule       |    3.53    2.24
+THIN_NEAR  LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  LEFT      FROM_END   | LEFT      LEFT      Q-table    |   -6.25   -3.52
+THIN_NEAR  UP        UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  UP        TOWARD     | LEFT      UP        fallback   |    0.00    0.00
+THIN_NEAR  UP        AWAY       | LEFT      DOWN      rule       |    0.00    0.00
+THIN_NEAR  UP        FLAT       | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  UP        CROSSED    | LEFT      DOWN      rule       |    0.00    0.00
+THIN_NEAR  UP        AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  UP        STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  UP        FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  DOWN      UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  DOWN      TOWARD     | LEFT      DOWN      fallback   |    0.00    0.00
+THIN_NEAR  DOWN      AWAY       | LEFT      UP        rule       |    0.00    0.00
+THIN_NEAR  DOWN      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  DOWN      CROSSED    | LEFT      UP        rule       |    0.00    0.00
+THIN_NEAR  DOWN      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  DOWN      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THIN_NEAR  DOWN      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00
+MONO       NONE      UNKNOWN    | RIGHT     RIGHT     Q-table    |    1.65    1.65
+MONO       NONE      TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00
+MONO       NONE      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+MONO       NONE      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+MONO       RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |    5.43   -2.11
+MONO       RIGHT     TOWARD     | RIGHT     RIGHT     Q-table    |    2.42   -2.61
+MONO       RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |    5.98   -0.34
+MONO       RIGHT     FROM_END   | LEFT      RIGHT     Q-table    |   -5.95   -5.67
+MONO       LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -2.11    5.43
+MONO       LEFT      TOWARD     | LEFT      LEFT      Q-table    |   -2.61    2.42
+MONO       LEFT      FLAT       | LEFT      LEFT      Q-table    |   -0.34    5.98
+MONO       LEFT      FROM_END   | RIGHT     LEFT      Q-table    |   -5.67   -5.95
+MONO       UP        UNKNOWN    | RIGHT     UP        fallback   |    0.00    0.00
+MONO       UP        TOWARD     | RIGHT     UP        fallback   |    0.00    0.00
+MONO       UP        FLAT       | RIGHT     UP        fallback   |    0.00    0.00
+MONO       UP        FROM_END   | RIGHT     UP        fallback   |    0.00    0.00
+MONO       DOWN      UNKNOWN    | RIGHT     DOWN      fallback   |    0.00    0.00
+MONO       DOWN      TOWARD     | RIGHT     DOWN      fallback   |    0.00    0.00
+MONO       DOWN      FLAT       | RIGHT     DOWN      fallback   |    0.00    0.00
+MONO       DOWN      FROM_END   | RIGHT     DOWN      fallback   |    0.00    0.00
+THICK_NEAR NONE      UNKNOWN    | RIGHT     RIGHT     Q-table    |   -2.79   -2.79
+THICK_NEAR NONE      TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR NONE      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00
+THICK_NEAR NONE      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR NONE      CROSSED    | RIGHT     RIGHT     rule       |    0.00    0.00
+THICK_NEAR NONE      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR NONE      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR NONE      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |   -0.72   -4.50
+THICK_NEAR RIGHT     TOWARD     | RIGHT     RIGHT     Q-table    |    6.69   -5.25
+THICK_NEAR RIGHT     AWAY       | LEFT      LEFT      rule       |    0.00    0.00
+THICK_NEAR RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |   -0.48   -3.91
+THICK_NEAR RIGHT     CROSSED    | LEFT      LEFT      rule       |    3.25    4.38
+THICK_NEAR RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR RIGHT     FROM_END   | LEFT      RIGHT     Q-table    |   -4.61   -0.40
+THICK_NEAR LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -4.50   -0.72
+THICK_NEAR LEFT      TOWARD     | LEFT      LEFT      Q-table    |   -5.25    6.69
+THICK_NEAR LEFT      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00
+THICK_NEAR LEFT      FLAT       | LEFT      LEFT      Q-table    |   -3.91   -0.48
+THICK_NEAR LEFT      CROSSED    | RIGHT     RIGHT     rule       |    4.38    3.25
+THICK_NEAR LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THICK_NEAR LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THICK_NEAR LEFT      FROM_END   | RIGHT     LEFT      Q-table    |   -0.40   -4.61
+THICK_NEAR UP        UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR UP        TOWARD     | RIGHT     UP        fallback   |    0.00    0.00
+THICK_NEAR UP        AWAY       | RIGHT     DOWN      rule       |    0.00    0.00
+THICK_NEAR UP        FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR UP        CROSSED    | RIGHT     DOWN      rule       |    0.00    0.00
+THICK_NEAR UP        AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR UP        STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR UP        FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR DOWN      UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR DOWN      TOWARD     | RIGHT     DOWN      fallback   |    0.00    0.00
+THICK_NEAR DOWN      AWAY       | RIGHT     UP        rule       |    0.00    0.00
+THICK_NEAR DOWN      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR DOWN      CROSSED    | RIGHT     UP        rule       |    0.00    0.00
+THICK_NEAR DOWN      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR DOWN      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_NEAR DOWN      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  NONE      UNKNOWN    | RIGHT     RIGHT     Q-table    |   -6.05   -6.05
+THICK_FAR  NONE      TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  NONE      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00
+THICK_FAR  NONE      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  NONE      CROSSED    | RIGHT     RIGHT     rule       |    0.00    0.00
+THICK_FAR  NONE      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  NONE      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  NONE      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |   -6.65   -6.62
+THICK_FAR  RIGHT     TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  RIGHT     AWAY       | LEFT      LEFT      rule       |   -7.16   -9.28
+THICK_FAR  RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |   -7.66   -7.67
+THICK_FAR  RIGHT     CROSSED    | LEFT      LEFT      rule       |   -3.13   -1.44
+THICK_FAR  RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  RIGHT     FROM_END   | RIGHT     RIGHT     Q-table    |   -7.63   -7.61
+THICK_FAR  LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -6.62   -6.65
+THICK_FAR  LEFT      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00
+THICK_FAR  LEFT      AWAY       | RIGHT     RIGHT     rule       |   -9.28   -7.16
+THICK_FAR  LEFT      FLAT       | LEFT      LEFT      Q-table    |   -7.67   -7.66
+THICK_FAR  LEFT      CROSSED    | RIGHT     RIGHT     rule       |   -1.44   -3.13
+THICK_FAR  LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00
+THICK_FAR  LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00
+THICK_FAR  LEFT      FROM_END   | LEFT      LEFT      Q-table    |   -7.61   -7.63
+THICK_FAR  UP        UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  UP        TOWARD     | RIGHT     UP        fallback   |    0.00    0.00
+THICK_FAR  UP        AWAY       | RIGHT     DOWN      rule       |    0.00    0.00
+THICK_FAR  UP        FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  UP        CROSSED    | RIGHT     DOWN      rule       |    0.00    0.00
+THICK_FAR  UP        AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  UP        STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  UP        FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  DOWN      UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  DOWN      TOWARD     | RIGHT     DOWN      fallback   |    0.00    0.00
+THICK_FAR  DOWN      AWAY       | RIGHT     UP        rule       |    0.00    0.00
+THICK_FAR  DOWN      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  DOWN      CROSSED    | RIGHT     UP        rule       |    0.00    0.00
+THICK_FAR  DOWN      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  DOWN      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00
+THICK_FAR  DOWN      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00
+decided by the operator's rule (shield): 50 rows; the learned table agrees with the hand-written gradient rule on 32/36 informative states it decides itself
+
+[policy] sanity checks:
+  PASS  first field is THICK, no history -> MOVE RIGHT
+  PASS  first field is THIN, no history -> MOVE LEFT
+  PASS  THICK, moved RIGHT, getting thinner -> keep RIGHT
+  PASS  THICK, moved RIGHT, getting THICKER (reversed slide) -> GO LEFT
+  PASS  THIN, moved LEFT, getting sparser (reversed slide) -> GO RIGHT
+  PASS  THICK, moved LEFT, getting thinner -> keep LEFT
+  PASS  overshot: was THICK, now THIN after moving RIGHT -> GO LEFT
+  PASS  THICK, still THICK (flat) after moving RIGHT -> keep RIGHT
+  PASS  THICK, still THICK (flat) after moving LEFT (reversed slide) -> keep LEFT
+  PASS  end of the smear: empty glass after moving RIGHT -> TURN AROUND, GO LEFT
+  PASS  still empty after turning around -> keep going LEFT
+  PASS  back inside the smear after the end -> keep going LEFT
+  PASS  THICK but operator moved UP (wrong way) -> answer is horizontal, never UP
+  PASS  THIN but operator moved UP (wrong way) -> answer is horizontal, never UP
+  PASS  THICK but operator moved DOWN (wrong way) -> answer is horizontal, never DOWN
+  PASS  THIN but operator moved DOWN (wrong way) -> answer is horizontal, never DOWN
+  PASS  every state the agent answers with a move ALONG the smear
+
+[evaluation] 6000 fresh simulated slides per policy, nominal conditions
+| policy | success (all) | mean steps to success | success normal slide | success REVERSED slide | false monolayer confirmations |
+|---|---|---|---|---|---|
+| RL agent (Q-learning) | 98.1% | 12.98 | 99.0% | 97.2% | 0.7% |
+| same Q-table WITHOUT the rule shield | 98.1% | 13.01 | 99.1% | 97.2% | 0.7% |
+| hand-written gradient rule | 97.8% | 13.00 | 99.1% | 96.6% | 0.6% |
+| naive fixed rule (thick->right, thin->left) | 50.2% | 5.37 | 99.5% | 0.5% | 1.0% |
+| random policy | 57.8% | 17.93 | 57.8% | 57.8% | 0.9% |
+  RL by start zone: thick 97.9% / thin 98.5%   false confirmations 0.70%
+
+[evaluation] stress tests (6000 slides each)
+  noisier level estimates                        RL  97.1% (14.81 steps) | hand rule  96.5% | naive 50.0%
+  less discriminative classifier                 RL  98.8% (12.41 steps) | hand rule  97.6% | naive 49.4%
+  narrow band + big steps (overshoot-prone)      RL  98.8% (9.83 steps) | hand rule  98.8% | naive 50.0%
+  rule confirms only 70% of true monolayers      RL  97.9% (13.29 steps) | hand rule  97.8% | naive 50.2%
+  empty glass often missed (70%)                 RL  97.0% (13.29 steps) | hand rule  96.5% | naive 49.9%
+  long thick zone, far start                     RL  95.7% (16.74 steps) | hand rule  94.9% | naive 49.6%
+[policy] learning curve -> C:\AI-Guided Microscope Slide Navigation\RL model\outputs\policy_learning_curve.png
+
+[policy] saved C:\AI-Guided Microscope Slide Navigation\RL model\models\nav_policy.npz
+[policy] all sanity checks passed: True   (580 s)
+exit=0

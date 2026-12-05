@@ -1,0 +1,676 @@
+{
+  "protocol": "leave-one-slide-out, full frames 800x448, hflip TTA",
+  "feature_names": [
+    "occ",
+    "log_cells",
+    "cells_rel",
+    "large_frac",
+    "blob_area_cv",
+    "bg_main",
+    "hole_frac",
+    "gap_med",
+    "gap_p90",
+    "thick_med",
+    "grid_cv",
+    "edge_density",
+    "sharp_rel",
+    "grad_energy",
+    "tile_cv",
+    "dark_frac",
+    "dark_clump",
+    "lap_var"
+  ],
+  "epochs": 30,
+  "steps": 20,
+  "batch": 24,
+  "lr": 0.0015,
+  "cnn_evaluated": false,
+  "n_aug": 0,
+  "n_aug_final": 0,
+  "folds": {
+    "S001": {
+      "n_test": 45,
+      "features_acc": 0.8888888888888888,
+      "features_per_class": [
+        0.7222222222222222,
+        1.0,
+        1.0
+      ],
+      "features_cm": [
+        [
+          13,
+          5,
+          0
+        ],
+        [
+          0,
+          17,
+          0
+        ],
+        [
+          0,
+          0,
+          10
+        ]
+      ],
+      "cnn_cm": null,
+      "perturbation_acc": {
+        "features": {
+          "clean": 0.8888888888888888,
+          "dark": 0.8888888888888888,
+          "bright": 0.8666666666666667,
+          "low_contrast": 0.8888888888888888,
+          "high_contrast": 0.8888888888888888,
+          "gamma_dark": 0.8888888888888888,
+          "gamma_bright": 0.8888888888888888,
+          "uneven_light": 0.9111111111111111,
+          "colour_cast": 0.8888888888888888,
+          "blurry": 0.8888888888888888,
+          "noisy": 0.8444444444444444,
+          "jpeg": 0.9111111111111111,
+          "all_bad": 0.9111111111111111
+        }
+      }
+    },
+    "S002": {
+      "n_test": 25,
+      "features_acc": 0.6,
+      "features_per_class": [
+        0.8,
+        0.2,
+        0.9
+      ],
+      "features_cm": [
+        [
+          4,
+          1,
+          0
+        ],
+        [
+          0,
+          2,
+          8
+        ],
+        [
+          0,
+          1,
+          9
+        ]
+      ],
+      "cnn_cm": null,
+      "perturbation_acc": {
+        "features": {
+          "clean": 0.6,
+          "dark": 0.64,
+          "bright": 0.8,
+          "low_contrast": 0.6,
+          "high_contrast": 0.6,
+          "gamma_dark": 0.56,
+          "gamma_bright": 0.76,
+          "uneven_light": 0.6,
+          "colour_cast": 0.64,
+          "blurry": 0.52,
+          "noisy": 0.72,
+          "jpeg": 0.52,
+          "all_bad": 0.52
+        }
+      }
+    },
+    "S003": {
+      "n_test": 30,
+      "features_acc": 1.0,
+      "features_per_class": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "features_cm": [
+        [
+          10,
+          0,
+          0
+        ],
+        [
+          0,
+          10,
+          0
+        ],
+        [
+          0,
+          0,
+          10
+        ]
+      ],
+      "cnn_cm": null,
+      "perturbation_acc": {
+        "features": {
+          "clean": 1.0,
+          "dark": 1.0,
+          "bright": 1.0,
+          "low_contrast": 1.0,
+          "high_contrast": 1.0,
+          "gamma_dark": 1.0,
+          "gamma_bright": 1.0,
+          "uneven_light": 0.9666666666666667,
+          "colour_cast": 1.0,
+          "blurry": 1.0,
+          "noisy": 0.9333333333333333,
+          "jpeg": 1.0,
+          "all_bad": 1.0
+        }
+      }
+    }
+  },
+  "misclassified": [
+    {
+      "fold": "S001",
+      "name": "BS_THIN_S001_I032.jpg",
+      "label": "THIN",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.26,
+        "MONO": 0.47,
+        "THICK": 0.26
+      }
+    },
+    {
+      "fold": "S001",
+      "name": "BS_THIN_S001_I033.jpg",
+      "label": "THIN",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.33,
+        "MONO": 0.4,
+        "THICK": 0.27
+      }
+    },
+    {
+      "fold": "S001",
+      "name": "BS_THIN_S001_I037.jpg",
+      "label": "THIN",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.35,
+        "MONO": 0.37,
+        "THICK": 0.28
+      }
+    },
+    {
+      "fold": "S001",
+      "name": "BS_THIN_S001_I038.jpg",
+      "label": "THIN",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.32,
+        "MONO": 0.42,
+        "THICK": 0.26
+      }
+    },
+    {
+      "fold": "S001",
+      "name": "BS_THIN_S001_I039.jpg",
+      "label": "THIN",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.27,
+        "MONO": 0.46,
+        "THICK": 0.26
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I006.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.31,
+        "MONO": 0.33,
+        "THICK": 0.36
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I007.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.29,
+        "MONO": 0.3,
+        "THICK": 0.41
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I008.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.3,
+        "MONO": 0.33,
+        "THICK": 0.37
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I009.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.28,
+        "MONO": 0.35,
+        "THICK": 0.38
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I010.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.28,
+        "MONO": 0.33,
+        "THICK": 0.38
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I011.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.28,
+        "MONO": 0.35,
+        "THICK": 0.36
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I014.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.3,
+        "MONO": 0.34,
+        "THICK": 0.36
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_MONO_S002_I015.jpg",
+      "label": "MONO",
+      "pred_features": "THICK",
+      "cnn": null,
+      "features": {
+        "THIN": 0.3,
+        "MONO": 0.34,
+        "THICK": 0.37
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_THICK_S002_I017.jpg",
+      "label": "THICK",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.29,
+        "MONO": 0.37,
+        "THICK": 0.34
+      }
+    },
+    {
+      "fold": "S002",
+      "name": "BS_THIN_S002_I005.jpg",
+      "label": "THIN",
+      "pred_features": "MONO",
+      "cnn": null,
+      "features": {
+        "THIN": 0.33,
+        "MONO": 0.36,
+        "THICK": 0.31
+      }
+    }
+  ],
+  "pooled_features": {
+    "acc": 0.85,
+    "cm": [
+      [
+        27,
+        6,
+        0
+      ],
+      [
+        0,
+        29,
+        8
+      ],
+      [
+        0,
+        1,
+        29
+      ]
+    ],
+    "per_class": [
+      0.8181818181818182,
+      0.7837837837837838,
+      0.9666666666666667
+    ]
+  },
+  "cv_level_samples": {
+    "THIN": [
+      0.872186436113815,
+      0.738144593464758,
+      0.7651893606460958,
+      0.7362537092582265,
+      0.7462794891172866,
+      0.7401419356156158,
+      0.808600931173705,
+      0.8753893424290101,
+      0.700837058833182,
+      0.7288649720081917,
+      0.9995483681691809,
+      0.9412967607284388,
+      0.9056844406016629,
+      0.9181467073319691,
+      0.8517731518588197,
+      0.9251374094201874,
+      0.9405623069846514,
+      0.986969260703475,
+      0.7119759032047724,
+      0.7491408744263064,
+      0.7175716496953103,
+      0.9821989272123941,
+      0.974180275549462,
+      0.9261112613118471,
+      0.7340718657219365,
+      0.7059586437421108,
+      0.7198845807580444,
+      0.731807339267484,
+      0.7015377708623493,
+      0.6991916785250674,
+      0.8729519304592418,
+      0.7271225545638325,
+      0.7096257741317679
+    ],
+    "MONO": [
+      1.0021291579973353,
+      0.9900150425043276,
+      0.9909108564075645,
+      1.010891438969391,
+      0.9976404806187953,
+      0.9898292696544202,
+      0.9833993909032841,
+      1.0039082191947069,
+      1.0076756410892715,
+      1.0045749089105542,
+      1.007996498515482,
+      1.0029736891893872,
+      0.999169687861887,
+      1.0035443859510105,
+      1.0032790930426114,
+      0.9916876069496499,
+      1.0053151344371107,
+      1.0472990176349812,
+      1.1176786840544015,
+      1.0675735099055292,
+      1.098311809373381,
+      1.0995543833459023,
+      1.0774971230710813,
+      1.0643661915668758,
+      1.0364800295636885,
+      1.0604489655349931,
+      1.0675506573947826,
+      0.9511313251288583,
+      0.9140113722797614,
+      0.9292740929836114,
+      0.9092449744660471,
+      0.9188480255903302,
+      0.9134289246207532,
+      0.9257012177125972,
+      0.922429365280991,
+      0.9645856401707806,
+      0.9713226842547362
+    ],
+    "THICK": [
+      1.1424258936992462,
+      1.2343662145975354,
+      1.1362687676502947,
+      1.1787972293045175,
+      1.2227505226825677,
+      1.2075756273509457,
+      1.208489304804117,
+      1.1073520440708533,
+      1.1480332805532094,
+      1.1759545526676776,
+      1.077981167471434,
+      1.0471148494085378,
+      1.1204881428800986,
+      1.1430149451580653,
+      1.1498010568309578,
+      1.182925444785029,
+      1.1963895663216704,
+      1.1601201908587095,
+      1.1485973432458514,
+      1.135502147012451,
+      1.180099065450913,
+      1.0724144722308986,
+      1.0978573775704212,
+      1.1189573991746429,
+      1.0916542350491398,
+      1.0728949999151354,
+      1.0513444640070813,
+      1.122572854445207,
+      1.0674965643777872,
+      1.1016535558502027
+    ]
+  },
+  "level_scale": {
+    "thin": 0.8134647655724303,
+    "mono": 1.0013967161116453,
+    "thick": 1.1366964426475066
+  },
+  "perturbation_acc_mean": {
+    "features": {
+      "clean": 0.8296296296296296,
+      "dark": 0.842962962962963,
+      "bright": 0.888888888888889,
+      "low_contrast": 0.8296296296296296,
+      "high_contrast": 0.8296296296296296,
+      "gamma_dark": 0.8162962962962963,
+      "gamma_bright": 0.8829629629629631,
+      "uneven_light": 0.825925925925926,
+      "colour_cast": 0.842962962962963,
+      "blurry": 0.802962962962963,
+      "noisy": 0.8325925925925924,
+      "jpeg": 0.8103703703703703,
+      "all_bad": 0.8103703703703703
+    }
+  },
+  "feature_coefficients": {
+    "THIN": {
+      "occ": -0.07734685443059466,
+      "log_cells": 0.01196316213827177,
+      "cells_rel": -0.03781034284966439,
+      "large_frac": -0.007597226691417214,
+      "blob_area_cv": -0.01121883523942208,
+      "bg_main": 0.026501600685456497,
+      "hole_frac": -0.04392934321652192,
+      "gap_med": 0.07391434934665798,
+      "gap_p90": 0.08046193349651416,
+      "thick_med": 0.04779480745361537,
+      "grid_cv": 0.08375017640875813,
+      "edge_density": 0.02710054457608588,
+      "sharp_rel": 0.01894846761440323,
+      "grad_energy": -0.02473922029713144,
+      "tile_cv": 0.07655237329685921,
+      "dark_frac": -0.06134461651499073,
+      "dark_clump": 0.059964539351556365,
+      "lap_var": 0.02794660059159763
+    },
+    "MONO": {
+      "occ": 0.030171786987626025,
+      "log_cells": 0.06542806179676036,
+      "cells_rel": 0.08231690753457765,
+      "large_frac": -0.06072674490656651,
+      "blob_area_cv": -0.03187305224181021,
+      "bg_main": 0.014335908482515923,
+      "hole_frac": 0.0021673041896039824,
+      "gap_med": -0.042127544605547955,
+      "gap_p90": -0.04764669548635548,
+      "thick_med": -0.05158029391755111,
+      "grid_cv": -0.05580477361527799,
+      "edge_density": 0.056082252819787064,
+      "sharp_rel": 0.03643806263445171,
+      "grad_energy": 0.06317828491187698,
+      "tile_cv": -0.024371042855755684,
+      "dark_frac": 0.03443412100160159,
+      "dark_clump": -0.10251756011459655,
+      "lap_var": 0.009748542349264465
+    },
+    "THICK": {
+      "occ": 0.047175067442968635,
+      "log_cells": -0.07739122393503213,
+      "cells_rel": -0.044506564684913236,
+      "large_frac": 0.06832397159798373,
+      "blob_area_cv": 0.04309188748123227,
+      "bg_main": -0.04083750916797242,
+      "hole_frac": 0.04176203902691791,
+      "gap_med": -0.03178680474111004,
+      "gap_p90": -0.03281523801015868,
+      "thick_med": 0.003785486463935744,
+      "grid_cv": -0.027945402793480168,
+      "edge_density": -0.08318279739587293,
+      "sharp_rel": -0.055386530248854954,
+      "grad_energy": -0.038439064614745506,
+      "tile_cv": -0.05218133044110351,
+      "dark_frac": 0.02691049551338911,
+      "dark_clump": 0.04255302076304022,
+      "lap_var": -0.03769514294086206
+    }
+  },
+  "final_train_acc_features": 0.91,
+  "final_label_disagreements": [
+    {
+      "name": "BS_MONO_S002_I007.jpg",
+      "label": "MONO",
+      "pred": "THICK",
+      "probs": {
+        "THIN": 0.23,
+        "MONO": 0.36,
+        "THICK": 0.4
+      },
+      "cnn": null,
+      "features": "THICK"
+    },
+    {
+      "name": "BS_THICK_S002_I016.jpg",
+      "label": "THICK",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.23,
+        "MONO": 0.42,
+        "THICK": 0.35
+      },
+      "cnn": null,
+      "features": "MONO"
+    },
+    {
+      "name": "BS_THICK_S002_I017.jpg",
+      "label": "THICK",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.24,
+        "MONO": 0.45,
+        "THICK": 0.32
+      },
+      "cnn": null,
+      "features": "MONO"
+    },
+    {
+      "name": "BS_THICK_S002_I018.jpg",
+      "label": "THICK",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.22,
+        "MONO": 0.4,
+        "THICK": 0.38
+      },
+      "cnn": null,
+      "features": "MONO"
+    },
+    {
+      "name": "BS_THIN_S001_I032.jpg",
+      "label": "THIN",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.3,
+        "MONO": 0.47,
+        "THICK": 0.23
+      },
+      "cnn": null,
+      "features": "MONO"
+    },
+    {
+      "name": "BS_THIN_S001_I038.jpg",
+      "label": "THIN",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.36,
+        "MONO": 0.4,
+        "THICK": 0.23
+      },
+      "cnn": null,
+      "features": "MONO"
+    },
+    {
+      "name": "BS_THIN_S001_I039.jpg",
+      "label": "THIN",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.32,
+        "MONO": 0.45,
+        "THICK": 0.23
+      },
+      "cnn": null,
+      "features": "MONO"
+    },
+    {
+      "name": "BS_THIN_S002_I004.jpg",
+      "label": "THIN",
+      "pred": "THICK",
+      "probs": {
+        "THIN": 0.33,
+        "MONO": 0.31,
+        "THICK": 0.36
+      },
+      "cnn": null,
+      "features": "THICK"
+    },
+    {
+      "name": "BS_THIN_S002_I005.jpg",
+      "label": "THIN",
+      "pred": "MONO",
+      "probs": {
+        "THIN": 0.3,
+        "MONO": 0.41,
+        "THICK": 0.29
+      },
+      "cnn": null,
+      "features": "MONO"
+    }
+  ],
+  "inference_ms": 27.931024999998044,
+  "live_classifier": "feature model only (18 hand-designed features)"
+}

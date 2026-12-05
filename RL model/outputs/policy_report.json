@@ -1,0 +1,1445 @@
+{
+  "env": {
+    "band_width": [
+      3.0,
+      12.0
+    ],
+    "head_len": [
+      6.0,
+      20.0
+    ],
+    "tail_len": [
+      2.5,
+      9.0
+    ],
+    "max_start_dist": 10.0,
+    "p_start_thick": 0.6,
+    "step_len": [
+      0.6,
+      1.4
+    ],
+    "p_reversed": 0.5,
+    "p_confirm": 0.9,
+    "p_false_confirm": 0.01,
+    "p_empty_detect": 0.95,
+    "p_false_empty": 0.02,
+    "sigma_soft": 0.15,
+    "confusions": [
+      [
+        0.8,
+        0.13,
+        0.07
+      ],
+      [
+        0.07,
+        0.84,
+        0.09
+      ],
+      [
+        0.07,
+        0.13,
+        0.8
+      ]
+    ],
+    "level_samples": {
+      "THIN": [
+        0.872186436113815,
+        0.738144593464758,
+        0.7651893606460958,
+        0.7362537092582265,
+        0.7462794891172866,
+        0.7401419356156158,
+        0.808600931173705,
+        0.8753893424290101,
+        0.700837058833182,
+        0.7288649720081917,
+        0.9995483681691809,
+        0.9412967607284388,
+        0.9056844406016629,
+        0.9181467073319691,
+        0.8517731518588197,
+        0.9251374094201874,
+        0.9405623069846514,
+        0.986969260703475,
+        0.7119759032047724,
+        0.7491408744263064,
+        0.7175716496953103,
+        0.9821989272123941,
+        0.974180275549462,
+        0.9261112613118471,
+        0.7340718657219365,
+        0.7059586437421108,
+        0.7198845807580444,
+        0.731807339267484,
+        0.7015377708623493,
+        0.6991916785250674,
+        0.8729519304592418,
+        0.7271225545638325,
+        0.7096257741317679
+      ],
+      "MONO": [
+        1.0021291579973353,
+        0.9900150425043276,
+        0.9909108564075645,
+        1.010891438969391,
+        0.9976404806187953,
+        0.9898292696544202,
+        0.9833993909032841,
+        1.0039082191947069,
+        1.0076756410892715,
+        1.0045749089105542,
+        1.007996498515482,
+        1.0029736891893872,
+        0.999169687861887,
+        1.0035443859510105,
+        1.0032790930426114,
+        0.9916876069496499,
+        1.0053151344371107,
+        1.0472990176349812,
+        1.1176786840544015,
+        1.0675735099055292,
+        1.098311809373381,
+        1.0995543833459023,
+        1.0774971230710813,
+        1.0643661915668758,
+        1.0364800295636885,
+        1.0604489655349931,
+        1.0675506573947826,
+        0.9511313251288583,
+        0.9140113722797614,
+        0.9292740929836114,
+        0.9092449744660471,
+        0.9188480255903302,
+        0.9134289246207532,
+        0.9257012177125972,
+        0.922429365280991,
+        0.9645856401707806,
+        0.9713226842547362
+      ],
+      "THICK": [
+        1.1424258936992462,
+        1.2343662145975354,
+        1.1362687676502947,
+        1.1787972293045175,
+        1.2227505226825677,
+        1.2075756273509457,
+        1.208489304804117,
+        1.1073520440708533,
+        1.1480332805532094,
+        1.1759545526676776,
+        1.077981167471434,
+        1.0471148494085378,
+        1.1204881428800986,
+        1.1430149451580653,
+        1.1498010568309578,
+        1.182925444785029,
+        1.1963895663216704,
+        1.1601201908587095,
+        1.1485973432458514,
+        1.135502147012451,
+        1.180099065450913,
+        1.0724144722308986,
+        1.0978573775704212,
+        1.1189573991746429,
+        1.0916542350491398,
+        1.0728949999151354,
+        1.0513444640070813,
+        1.122572854445207,
+        1.0674965643777872,
+        1.1016535558502027
+      ]
+    },
+    "level_noise": 0.2,
+    "level_gain": 1.0,
+    "level_scale": [
+      0.8134647655724303,
+      1.0013967161116453,
+      1.1366964426475066
+    ],
+    "max_steps": 60,
+    "r_goal": 10.0,
+    "step_cost": 1.0
+  },
+  "episodes": 600000,
+  "seed": 0,
+  "n_states": 240,
+  "learning_curve": [
+    {
+      "episode": 40000,
+      "epsilon": 0.8944444444444445,
+      "success_rate": 0.699,
+      "mean_steps": 11.848354792560801,
+      "reversed_success": 0.6668869795109055,
+      "normal_success": 0.7316745124411567
+    },
+    {
+      "episode": 80000,
+      "epsilon": 0.788888888888889,
+      "success_rate": 0.6933333333333334,
+      "mean_steps": 7.288942307692308,
+      "reversed_success": 0.4173441734417344,
+      "normal_success": 0.9606299212598425
+    },
+    {
+      "episode": 120000,
+      "epsilon": 0.6833333333333333,
+      "success_rate": 0.922,
+      "mean_steps": 15.014822848879248,
+      "reversed_success": 0.9006168608636053,
+      "normal_success": 0.9422452952628163
+    },
+    {
+      "episode": 160000,
+      "epsilon": 0.5777777777777778,
+      "success_rate": 0.6136666666666667,
+      "mean_steps": 14.928843020097773,
+      "reversed_success": 0.5610236220472441,
+      "normal_success": 0.6680216802168022
+    },
+    {
+      "episode": 200000,
+      "epsilon": 0.4722222222222222,
+      "success_rate": 0.6136666666666667,
+      "mean_steps": 14.928843020097773,
+      "reversed_success": 0.5610236220472441,
+      "normal_success": 0.6680216802168022
+    },
+    {
+      "episode": 240000,
+      "epsilon": 0.3666666666666667,
+      "success_rate": 0.9843333333333333,
+      "mean_steps": 12.251947172367084,
+      "reversed_success": 0.9753168779186124,
+      "normal_success": 0.9933377748167888
+    },
+    {
+      "episode": 280000,
+      "epsilon": 0.2611111111111112,
+      "success_rate": 0.9846666666666667,
+      "mean_steps": 12.194651320243738,
+      "reversed_success": 0.9763353617308993,
+      "normal_success": 0.9927679158448389
+    },
+    {
+      "episode": 320000,
+      "epsilon": 0.15555555555555567,
+      "success_rate": 0.6906666666666667,
+      "mean_steps": 7.362934362934363,
+      "reversed_success": 0.4088800530152419,
+      "normal_success": 0.9758551307847082
+    },
+    {
+      "episode": 360000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9843333333333333,
+      "mean_steps": 12.251947172367084,
+      "reversed_success": 0.9753168779186124,
+      "normal_success": 0.9933377748167888
+    },
+    {
+      "episode": 400000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9843333333333333,
+      "mean_steps": 12.251947172367084,
+      "reversed_success": 0.9753168779186124,
+      "normal_success": 0.9933377748167888
+    },
+    {
+      "episode": 440000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9846666666666667,
+      "mean_steps": 12.194651320243738,
+      "reversed_success": 0.9763353617308993,
+      "normal_success": 0.9927679158448389
+    },
+    {
+      "episode": 480000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9846666666666667,
+      "mean_steps": 12.194651320243738,
+      "reversed_success": 0.9763353617308993,
+      "normal_success": 0.9927679158448389
+    },
+    {
+      "episode": 520000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9846666666666667,
+      "mean_steps": 12.194651320243738,
+      "reversed_success": 0.9763353617308993,
+      "normal_success": 0.9927679158448389
+    },
+    {
+      "episode": 560000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9846666666666667,
+      "mean_steps": 12.194651320243738,
+      "reversed_success": 0.9763353617308993,
+      "normal_success": 0.9927679158448389
+    },
+    {
+      "episode": 600000,
+      "epsilon": 0.050000000000000044,
+      "success_rate": 0.9846666666666667,
+      "mean_steps": 12.194651320243738,
+      "reversed_success": 0.9763353617308993,
+      "normal_success": 0.9927679158448389
+    }
+  ],
+  "learned_table": [
+    "level      last move trend      | RL action hand rule decided by |   RIGHT    LEFT",
+    "EMPTY      NONE      AT_END     | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "EMPTY      NONE      STILL_END  | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "EMPTY      RIGHT     AT_END     | LEFT      LEFT      rule       |   -8.05   -7.58",
+    "EMPTY      RIGHT     STILL_END  | RIGHT     RIGHT     rule       |   -8.56   -8.67",
+    "EMPTY      LEFT      AT_END     | RIGHT     RIGHT     rule       |   -7.58   -8.05",
+    "EMPTY      LEFT      STILL_END  | LEFT      LEFT      rule       |   -8.67   -8.56",
+    "EMPTY      UP        AT_END     | RIGHT     DOWN      rule       |    0.00    0.00",
+    "EMPTY      UP        STILL_END  | RIGHT     DOWN      rule       |    0.00    0.00",
+    "EMPTY      DOWN      AT_END     | RIGHT     UP        rule       |    0.00    0.00",
+    "EMPTY      DOWN      STILL_END  | RIGHT     UP        rule       |    0.00    0.00",
+    "THIN_FAR   NONE      UNKNOWN    | LEFT      LEFT      Q-table    |   -1.75   -1.75",
+    "THIN_FAR   NONE      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   NONE      AWAY       | LEFT      LEFT      rule       |    0.00    0.00",
+    "THIN_FAR   NONE      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   NONE      CROSSED    | LEFT      LEFT      rule       |    0.00    0.00",
+    "THIN_FAR   NONE      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   NONE      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   NONE      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   RIGHT     UNKNOWN    | LEFT      RIGHT     Q-table    |   -3.13   -1.52",
+    "THIN_FAR   RIGHT     TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THIN_FAR   RIGHT     AWAY       | LEFT      LEFT      rule       |   -5.21   -1.18",
+    "THIN_FAR   RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |   -1.95   -2.39",
+    "THIN_FAR   RIGHT     CROSSED    | LEFT      LEFT      rule       |   -7.05    1.42",
+    "THIN_FAR   RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THIN_FAR   RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THIN_FAR   RIGHT     FROM_END   | RIGHT     RIGHT     Q-table    |   -2.36   -5.63",
+    "THIN_FAR   LEFT      UNKNOWN    | RIGHT     LEFT      Q-table    |   -1.52   -3.13",
+    "THIN_FAR   LEFT      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   LEFT      AWAY       | RIGHT     RIGHT     rule       |   -1.18   -5.21",
+    "THIN_FAR   LEFT      FLAT       | LEFT      LEFT      Q-table    |   -2.39   -1.95",
+    "THIN_FAR   LEFT      CROSSED    | RIGHT     RIGHT     rule       |    1.42   -7.05",
+    "THIN_FAR   LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   LEFT      FROM_END   | LEFT      LEFT      Q-table    |   -5.63   -2.36",
+    "THIN_FAR   UP        UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   UP        TOWARD     | LEFT      UP        fallback   |    0.00    0.00",
+    "THIN_FAR   UP        AWAY       | LEFT      DOWN      rule       |    0.00    0.00",
+    "THIN_FAR   UP        FLAT       | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   UP        CROSSED    | LEFT      DOWN      rule       |    0.00    0.00",
+    "THIN_FAR   UP        AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   UP        STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   UP        FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   DOWN      UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   DOWN      TOWARD     | LEFT      DOWN      fallback   |    0.00    0.00",
+    "THIN_FAR   DOWN      AWAY       | LEFT      UP        rule       |    0.00    0.00",
+    "THIN_FAR   DOWN      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   DOWN      CROSSED    | LEFT      UP        rule       |    0.00    0.00",
+    "THIN_FAR   DOWN      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   DOWN      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_FAR   DOWN      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  NONE      UNKNOWN    | LEFT      LEFT      Q-table    |    0.66    0.66",
+    "THIN_NEAR  NONE      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  NONE      AWAY       | LEFT      LEFT      rule       |    0.00    0.00",
+    "THIN_NEAR  NONE      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  NONE      CROSSED    | LEFT      LEFT      rule       |    0.00    0.00",
+    "THIN_NEAR  NONE      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  NONE      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  NONE      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |    3.74   -1.25",
+    "THIN_NEAR  RIGHT     TOWARD     | RIGHT     RIGHT     Q-table    |    4.67   -2.82",
+    "THIN_NEAR  RIGHT     AWAY       | LEFT      LEFT      rule       |    0.00    0.00",
+    "THIN_NEAR  RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |    3.88    0.40",
+    "THIN_NEAR  RIGHT     CROSSED    | LEFT      LEFT      rule       |    2.24    3.53",
+    "THIN_NEAR  RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THIN_NEAR  RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THIN_NEAR  RIGHT     FROM_END   | RIGHT     RIGHT     Q-table    |   -3.52   -6.25",
+    "THIN_NEAR  LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -1.25    3.74",
+    "THIN_NEAR  LEFT      TOWARD     | LEFT      LEFT      Q-table    |   -2.82    4.67",
+    "THIN_NEAR  LEFT      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "THIN_NEAR  LEFT      FLAT       | LEFT      LEFT      Q-table    |    0.40    3.88",
+    "THIN_NEAR  LEFT      CROSSED    | RIGHT     RIGHT     rule       |    3.53    2.24",
+    "THIN_NEAR  LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  LEFT      FROM_END   | LEFT      LEFT      Q-table    |   -6.25   -3.52",
+    "THIN_NEAR  UP        UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  UP        TOWARD     | LEFT      UP        fallback   |    0.00    0.00",
+    "THIN_NEAR  UP        AWAY       | LEFT      DOWN      rule       |    0.00    0.00",
+    "THIN_NEAR  UP        FLAT       | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  UP        CROSSED    | LEFT      DOWN      rule       |    0.00    0.00",
+    "THIN_NEAR  UP        AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  UP        STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  UP        FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  DOWN      UNKNOWN    | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  DOWN      TOWARD     | LEFT      DOWN      fallback   |    0.00    0.00",
+    "THIN_NEAR  DOWN      AWAY       | LEFT      UP        rule       |    0.00    0.00",
+    "THIN_NEAR  DOWN      FLAT       | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  DOWN      CROSSED    | LEFT      UP        rule       |    0.00    0.00",
+    "THIN_NEAR  DOWN      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  DOWN      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THIN_NEAR  DOWN      FROM_END   | LEFT      LEFT      fallback   |    0.00    0.00",
+    "MONO       NONE      UNKNOWN    | RIGHT     RIGHT     Q-table    |    1.65    1.65",
+    "MONO       NONE      TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "MONO       NONE      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "MONO       NONE      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "MONO       RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |    5.43   -2.11",
+    "MONO       RIGHT     TOWARD     | RIGHT     RIGHT     Q-table    |    2.42   -2.61",
+    "MONO       RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |    5.98   -0.34",
+    "MONO       RIGHT     FROM_END   | LEFT      RIGHT     Q-table    |   -5.95   -5.67",
+    "MONO       LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -2.11    5.43",
+    "MONO       LEFT      TOWARD     | LEFT      LEFT      Q-table    |   -2.61    2.42",
+    "MONO       LEFT      FLAT       | LEFT      LEFT      Q-table    |   -0.34    5.98",
+    "MONO       LEFT      FROM_END   | RIGHT     LEFT      Q-table    |   -5.67   -5.95",
+    "MONO       UP        UNKNOWN    | RIGHT     UP        fallback   |    0.00    0.00",
+    "MONO       UP        TOWARD     | RIGHT     UP        fallback   |    0.00    0.00",
+    "MONO       UP        FLAT       | RIGHT     UP        fallback   |    0.00    0.00",
+    "MONO       UP        FROM_END   | RIGHT     UP        fallback   |    0.00    0.00",
+    "MONO       DOWN      UNKNOWN    | RIGHT     DOWN      fallback   |    0.00    0.00",
+    "MONO       DOWN      TOWARD     | RIGHT     DOWN      fallback   |    0.00    0.00",
+    "MONO       DOWN      FLAT       | RIGHT     DOWN      fallback   |    0.00    0.00",
+    "MONO       DOWN      FROM_END   | RIGHT     DOWN      fallback   |    0.00    0.00",
+    "THICK_NEAR NONE      UNKNOWN    | RIGHT     RIGHT     Q-table    |   -2.79   -2.79",
+    "THICK_NEAR NONE      TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR NONE      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "THICK_NEAR NONE      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR NONE      CROSSED    | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "THICK_NEAR NONE      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR NONE      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR NONE      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |   -0.72   -4.50",
+    "THICK_NEAR RIGHT     TOWARD     | RIGHT     RIGHT     Q-table    |    6.69   -5.25",
+    "THICK_NEAR RIGHT     AWAY       | LEFT      LEFT      rule       |    0.00    0.00",
+    "THICK_NEAR RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |   -0.48   -3.91",
+    "THICK_NEAR RIGHT     CROSSED    | LEFT      LEFT      rule       |    3.25    4.38",
+    "THICK_NEAR RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR RIGHT     FROM_END   | LEFT      RIGHT     Q-table    |   -4.61   -0.40",
+    "THICK_NEAR LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -4.50   -0.72",
+    "THICK_NEAR LEFT      TOWARD     | LEFT      LEFT      Q-table    |   -5.25    6.69",
+    "THICK_NEAR LEFT      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "THICK_NEAR LEFT      FLAT       | LEFT      LEFT      Q-table    |   -3.91   -0.48",
+    "THICK_NEAR LEFT      CROSSED    | RIGHT     RIGHT     rule       |    4.38    3.25",
+    "THICK_NEAR LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THICK_NEAR LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THICK_NEAR LEFT      FROM_END   | RIGHT     LEFT      Q-table    |   -0.40   -4.61",
+    "THICK_NEAR UP        UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR UP        TOWARD     | RIGHT     UP        fallback   |    0.00    0.00",
+    "THICK_NEAR UP        AWAY       | RIGHT     DOWN      rule       |    0.00    0.00",
+    "THICK_NEAR UP        FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR UP        CROSSED    | RIGHT     DOWN      rule       |    0.00    0.00",
+    "THICK_NEAR UP        AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR UP        STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR UP        FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR DOWN      UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR DOWN      TOWARD     | RIGHT     DOWN      fallback   |    0.00    0.00",
+    "THICK_NEAR DOWN      AWAY       | RIGHT     UP        rule       |    0.00    0.00",
+    "THICK_NEAR DOWN      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR DOWN      CROSSED    | RIGHT     UP        rule       |    0.00    0.00",
+    "THICK_NEAR DOWN      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR DOWN      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_NEAR DOWN      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  NONE      UNKNOWN    | RIGHT     RIGHT     Q-table    |   -6.05   -6.05",
+    "THICK_FAR  NONE      TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  NONE      AWAY       | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "THICK_FAR  NONE      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  NONE      CROSSED    | RIGHT     RIGHT     rule       |    0.00    0.00",
+    "THICK_FAR  NONE      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  NONE      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  NONE      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  RIGHT     UNKNOWN    | RIGHT     RIGHT     Q-table    |   -6.65   -6.62",
+    "THICK_FAR  RIGHT     TOWARD     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  RIGHT     AWAY       | LEFT      LEFT      rule       |   -7.16   -9.28",
+    "THICK_FAR  RIGHT     FLAT       | RIGHT     RIGHT     Q-table    |   -7.66   -7.67",
+    "THICK_FAR  RIGHT     CROSSED    | LEFT      LEFT      rule       |   -3.13   -1.44",
+    "THICK_FAR  RIGHT     AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  RIGHT     STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  RIGHT     FROM_END   | RIGHT     RIGHT     Q-table    |   -7.63   -7.61",
+    "THICK_FAR  LEFT      UNKNOWN    | LEFT      LEFT      Q-table    |   -6.62   -6.65",
+    "THICK_FAR  LEFT      TOWARD     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THICK_FAR  LEFT      AWAY       | RIGHT     RIGHT     rule       |   -9.28   -7.16",
+    "THICK_FAR  LEFT      FLAT       | LEFT      LEFT      Q-table    |   -7.67   -7.66",
+    "THICK_FAR  LEFT      CROSSED    | RIGHT     RIGHT     rule       |   -1.44   -3.13",
+    "THICK_FAR  LEFT      AT_END     | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THICK_FAR  LEFT      STILL_END  | LEFT      LEFT      fallback   |    0.00    0.00",
+    "THICK_FAR  LEFT      FROM_END   | LEFT      LEFT      Q-table    |   -7.61   -7.63",
+    "THICK_FAR  UP        UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  UP        TOWARD     | RIGHT     UP        fallback   |    0.00    0.00",
+    "THICK_FAR  UP        AWAY       | RIGHT     DOWN      rule       |    0.00    0.00",
+    "THICK_FAR  UP        FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  UP        CROSSED    | RIGHT     DOWN      rule       |    0.00    0.00",
+    "THICK_FAR  UP        AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  UP        STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  UP        FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  DOWN      UNKNOWN    | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  DOWN      TOWARD     | RIGHT     DOWN      fallback   |    0.00    0.00",
+    "THICK_FAR  DOWN      AWAY       | RIGHT     UP        rule       |    0.00    0.00",
+    "THICK_FAR  DOWN      FLAT       | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  DOWN      CROSSED    | RIGHT     UP        rule       |    0.00    0.00",
+    "THICK_FAR  DOWN      AT_END     | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  DOWN      STILL_END  | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "THICK_FAR  DOWN      FROM_END   | RIGHT     RIGHT     fallback   |    0.00    0.00",
+    "decided by the operator's rule (shield): 50 rows; the learned table agrees with the hand-written gradient rule on 32/36 informative states it decides itself"
+  ],
+  "sanity_checks": [
+    {
+      "check": "first field is THICK, no history -> MOVE RIGHT",
+      "ok": true
+    },
+    {
+      "check": "first field is THIN, no history -> MOVE LEFT",
+      "ok": true
+    },
+    {
+      "check": "THICK, moved RIGHT, getting thinner -> keep RIGHT",
+      "ok": true
+    },
+    {
+      "check": "THICK, moved RIGHT, getting THICKER (reversed slide) -> GO LEFT",
+      "ok": true
+    },
+    {
+      "check": "THIN, moved LEFT, getting sparser (reversed slide) -> GO RIGHT",
+      "ok": true
+    },
+    {
+      "check": "THICK, moved LEFT, getting thinner -> keep LEFT",
+      "ok": true
+    },
+    {
+      "check": "overshot: was THICK, now THIN after moving RIGHT -> GO LEFT",
+      "ok": true
+    },
+    {
+      "check": "THICK, still THICK (flat) after moving RIGHT -> keep RIGHT",
+      "ok": true
+    },
+    {
+      "check": "THICK, still THICK (flat) after moving LEFT (reversed slide) -> keep LEFT",
+      "ok": true
+    },
+    {
+      "check": "end of the smear: empty glass after moving RIGHT -> TURN AROUND, GO LEFT",
+      "ok": true
+    },
+    {
+      "check": "still empty after turning around -> keep going LEFT",
+      "ok": true
+    },
+    {
+      "check": "back inside the smear after the end -> keep going LEFT",
+      "ok": true
+    },
+    {
+      "check": "THICK but operator moved UP (wrong way) -> answer is horizontal, never UP",
+      "ok": true
+    },
+    {
+      "check": "THIN but operator moved UP (wrong way) -> answer is horizontal, never UP",
+      "ok": true
+    },
+    {
+      "check": "THICK but operator moved DOWN (wrong way) -> answer is horizontal, never DOWN",
+      "ok": true
+    },
+    {
+      "check": "THIN but operator moved DOWN (wrong way) -> answer is horizontal, never DOWN",
+      "ok": true
+    },
+    {
+      "check": "every state the agent answers with a move ALONG the smear",
+      "ok": true
+    }
+  ],
+  "nominal": [
+    {
+      "name": "RL agent (Q-learning)",
+      "all": {
+        "n": 6000,
+        "success_rate": 0.9811666666666666,
+        "mean_steps": 12.980805163920502,
+        "p95_steps": 36.0,
+        "false_confirm_rate": 0.007
+      },
+      "normal": {
+        "n": 3007,
+        "success_rate": 0.9903558363817758,
+        "mean_steps": 7.092343854936199,
+        "p95_steps": 20.0,
+        "false_confirm_rate": 0.007316262055204523
+      },
+      "reversed": {
+        "n": 2993,
+        "success_rate": 0.9719345138656866,
+        "mean_steps": 19.008937779305604,
+        "p95_steps": 41.0,
+        "false_confirm_rate": 0.006682258603407952
+      },
+      "start_thick": {
+        "n": 3607,
+        "success_rate": 0.9786526199057388,
+        "mean_steps": 16.10169971671388,
+        "p95_steps": 40.0,
+        "false_confirm_rate": 0.003049625727751594
+      },
+      "start_thin": {
+        "n": 2393,
+        "success_rate": 0.9849561220225658,
+        "mean_steps": 8.30674586338566,
+        "p95_steps": 19.0,
+        "false_confirm_rate": 0.012954450480568324
+      }
+    },
+    {
+      "name": "same Q-table WITHOUT the rule shield",
+      "all": {
+        "n": 6000,
+        "success_rate": 0.9811666666666666,
+        "mean_steps": 13.01307966706302,
+        "p95_steps": 36.0,
+        "false_confirm_rate": 0.006666666666666667
+      },
+      "normal": {
+        "n": 3003,
+        "success_rate": 0.9906759906759907,
+        "mean_steps": 7.0934453781512605,
+        "p95_steps": 20.0,
+        "false_confirm_rate": 0.006993006993006993
+      },
+      "reversed": {
+        "n": 2997,
+        "success_rate": 0.9716383049716383,
+        "mean_steps": 19.060782967032967,
+        "p95_steps": 41.0,
+        "false_confirm_rate": 0.006339673006339673
+      },
+      "start_thick": {
+        "n": 3605,
+        "success_rate": 0.9778085991678225,
+        "mean_steps": 16.153191489361703,
+        "p95_steps": 40.0,
+        "false_confirm_rate": 0.0030513176144244107
+      },
+      "start_thin": {
+        "n": 2395,
+        "success_rate": 0.9862212943632568,
+        "mean_steps": 8.3268416596105,
+        "p95_steps": 19.949999999999818,
+        "false_confirm_rate": 0.012108559498956159
+      }
+    },
+    {
+      "name": "hand-written gradient rule",
+      "all": {
+        "n": 6000,
+        "success_rate": 0.9783333333333334,
+        "mean_steps": 12.999488926746167,
+        "p95_steps": 37.0,
+        "false_confirm_rate": 0.005666666666666667
+      },
+      "normal": {
+        "n": 2970,
+        "success_rate": 0.990909090909091,
+        "mean_steps": 7.361196058443765,
+        "p95_steps": 22.0,
+        "false_confirm_rate": 0.006734006734006734
+      },
+      "reversed": {
+        "n": 3030,
+        "success_rate": 0.966006600660066,
+        "mean_steps": 18.66860266484455,
+        "p95_steps": 42.0,
+        "false_confirm_rate": 0.0046204620462046205
+      },
+      "start_thick": {
+        "n": 3592,
+        "success_rate": 0.9707683741648107,
+        "mean_steps": 16.24060797246917,
+        "p95_steps": 42.0,
+        "false_confirm_rate": 0.0038975501113585748
+      },
+      "start_thin": {
+        "n": 2408,
+        "success_rate": 0.9896179401993356,
+        "mean_steps": 8.256819135543433,
+        "p95_steps": 20.0,
+        "false_confirm_rate": 0.008305647840531562
+      }
+    },
+    {
+      "name": "naive fixed rule (thick->right, thin->left)",
+      "all": {
+        "n": 6000,
+        "success_rate": 0.5023333333333333,
+        "mean_steps": 5.372594558725946,
+        "p95_steps": 11.0,
+        "false_confirm_rate": 0.010333333333333333
+      },
+      "normal": {
+        "n": 3015,
+        "success_rate": 0.9946932006633499,
+        "mean_steps": 5.394131377125708,
+        "p95_steps": 11.0,
+        "false_confirm_rate": 0.005306799336650083
+      },
+      "reversed": {
+        "n": 2985,
+        "success_rate": 0.005025125628140704,
+        "mean_steps": 1.0666666666666667,
+        "p95_steps": 1.299999999999999,
+        "false_confirm_rate": 0.01541038525963149
+      },
+      "start_thick": {
+        "n": 3616,
+        "success_rate": 0.49668141592920356,
+        "mean_steps": 6.1002227171492205,
+        "p95_steps": 11.0,
+        "false_confirm_rate": 0.007466814159292036
+      },
+      "start_thin": {
+        "n": 2384,
+        "success_rate": 0.5109060402684564,
+        "mean_steps": 4.299671592775041,
+        "p95_steps": 9.0,
+        "false_confirm_rate": 0.014681208053691275
+      }
+    },
+    {
+      "name": "random policy",
+      "all": {
+        "n": 6000,
+        "success_rate": 0.578,
+        "mean_steps": 17.931084198385236,
+        "p95_steps": 52.0,
+        "false_confirm_rate": 0.008666666666666666
+      },
+      "normal": {
+        "n": 2970,
+        "success_rate": 0.5781144781144781,
+        "mean_steps": 17.866627839254512,
+        "p95_steps": 52.0,
+        "false_confirm_rate": 0.010774410774410775
+      },
+      "reversed": {
+        "n": 3030,
+        "success_rate": 0.5778877887788779,
+        "mean_steps": 17.994288977727013,
+        "p95_steps": 52.0,
+        "false_confirm_rate": 0.006600660066006601
+      },
+      "start_thick": {
+        "n": 3620,
+        "success_rate": 0.5179558011049724,
+        "mean_steps": 20.2256,
+        "p95_steps": 53.0,
+        "false_confirm_rate": 0.0035911602209944752
+      },
+      "start_thin": {
+        "n": 2380,
+        "success_rate": 0.6693277310924369,
+        "mean_steps": 15.23038292529818,
+        "p95_steps": 50.0,
+        "false_confirm_rate": 0.01638655462184874
+      }
+    }
+  ],
+  "stress": {
+    "noisier level estimates": {
+      "rl": {
+        "name": "RL agent (Q-learning)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9706666666666667,
+          "mean_steps": 14.81198489010989,
+          "p95_steps": 38.0,
+          "false_confirm_rate": 0.0095
+        },
+        "normal": {
+          "n": 3080,
+          "success_rate": 0.9831168831168832,
+          "mean_steps": 9.33883751651255,
+          "p95_steps": 27.0,
+          "false_confirm_rate": 0.00909090909090909
+        },
+        "reversed": {
+          "n": 2920,
+          "success_rate": 0.9575342465753425,
+          "mean_steps": 20.739270386266096,
+          "p95_steps": 43.0,
+          "false_confirm_rate": 0.00993150684931507
+        },
+        "start_thick": {
+          "n": 3624,
+          "success_rate": 0.9652317880794702,
+          "mean_steps": 17.649799885648942,
+          "p95_steps": 42.0,
+          "false_confirm_rate": 0.00358719646799117
+        },
+        "start_thin": {
+          "n": 2376,
+          "success_rate": 0.9789562289562289,
+          "mean_steps": 10.544282029234738,
+          "p95_steps": 25.0,
+          "false_confirm_rate": 0.018518518518518517
+        }
+      },
+      "hand": {
+        "name": "hand-written gradient rule",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9653333333333334,
+          "mean_steps": 14.758287292817679,
+          "p95_steps": 39.0,
+          "false_confirm_rate": 0.008833333333333334
+        },
+        "normal": {
+          "n": 3067,
+          "success_rate": 0.9836974241930225,
+          "mean_steps": 9.39078554855817,
+          "p95_steps": 29.0,
+          "false_confirm_rate": 0.008477339419628301
+        },
+        "reversed": {
+          "n": 2933,
+          "success_rate": 0.9461302420729628,
+          "mean_steps": 20.593873873873875,
+          "p95_steps": 44.0,
+          "false_confirm_rate": 0.009205591544493692
+        },
+        "start_thick": {
+          "n": 3627,
+          "success_rate": 0.9536807278742763,
+          "mean_steps": 17.530211043654237,
+          "p95_steps": 43.0,
+          "false_confirm_rate": 0.0035842293906810036
+        },
+        "start_thin": {
+          "n": 2373,
+          "success_rate": 0.9831436999578592,
+          "mean_steps": 10.648521217316759,
+          "p95_steps": 26.0,
+          "false_confirm_rate": 0.01685630004214075
+        }
+      },
+      "naive": {
+        "name": "naive fixed rule (thick->right, thin->left)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.5001666666666666,
+          "mean_steps": 7.29623458847051,
+          "p95_steps": 15.0,
+          "false_confirm_rate": 0.011
+        },
+        "normal": {
+          "n": 3004,
+          "success_rate": 0.9916777629826897,
+          "mean_steps": 7.33501174890903,
+          "p95_steps": 15.0,
+          "false_confirm_rate": 0.008322237017310254
+        },
+        "reversed": {
+          "n": 2996,
+          "success_rate": 0.007343124165554072,
+          "mean_steps": 2.0454545454545454,
+          "p95_steps": 4.949999999999999,
+          "false_confirm_rate": 0.013684913217623497
+        },
+        "start_thick": {
+          "n": 3647,
+          "success_rate": 0.4943789415958322,
+          "mean_steps": 8.05657237936772,
+          "p95_steps": 15.0,
+          "false_confirm_rate": 0.008225939128050452
+        },
+        "start_thin": {
+          "n": 2353,
+          "success_rate": 0.5091372715682108,
+          "mean_steps": 6.151919866444073,
+          "p95_steps": 14.0,
+          "false_confirm_rate": 0.01529961750956226
+        }
+      }
+    },
+    "less discriminative classifier": {
+      "rl": {
+        "name": "RL agent (Q-learning)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.988,
+          "mean_steps": 12.405701754385966,
+          "p95_steps": 34.0,
+          "false_confirm_rate": 0.006666666666666667
+        },
+        "normal": {
+          "n": 3032,
+          "success_rate": 0.991754617414248,
+          "mean_steps": 6.740605254406385,
+          "p95_steps": 16.0,
+          "false_confirm_rate": 0.006596306068601583
+        },
+        "reversed": {
+          "n": 2968,
+          "success_rate": 0.9841644204851752,
+          "mean_steps": 18.237589866484083,
+          "p95_steps": 38.0,
+          "false_confirm_rate": 0.006738544474393531
+        },
+        "start_thick": {
+          "n": 3570,
+          "success_rate": 0.9890756302521009,
+          "mean_steps": 15.400453129425092,
+          "p95_steps": 37.0,
+          "false_confirm_rate": 0.00392156862745098
+        },
+        "start_thin": {
+          "n": 2430,
+          "success_rate": 0.9864197530864197,
+          "mean_steps": 7.994159365874009,
+          "p95_steps": 18.0,
+          "false_confirm_rate": 0.010699588477366255
+        }
+      },
+      "hand": {
+        "name": "hand-written gradient rule",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9756666666666667,
+          "mean_steps": 12.625213529210797,
+          "p95_steps": 36.0,
+          "false_confirm_rate": 0.007
+        },
+        "normal": {
+          "n": 3071,
+          "success_rate": 0.986323673070661,
+          "mean_steps": 7.474083856058105,
+          "p95_steps": 24.0,
+          "false_confirm_rate": 0.007815043959622273
+        },
+        "reversed": {
+          "n": 2929,
+          "success_rate": 0.9644930010242404,
+          "mean_steps": 18.148318584070797,
+          "p95_steps": 40.0,
+          "false_confirm_rate": 0.006145442130419939
+        },
+        "start_thick": {
+          "n": 3483,
+          "success_rate": 0.9687051392477749,
+          "mean_steps": 15.9149377593361,
+          "p95_steps": 40.0,
+          "false_confirm_rate": 0.0037324145851277634
+        },
+        "start_thin": {
+          "n": 2517,
+          "success_rate": 0.9852999602701629,
+          "mean_steps": 8.149596774193549,
+          "p95_steps": 19.0,
+          "false_confirm_rate": 0.011521652761223678
+        }
+      },
+      "naive": {
+        "name": "naive fixed rule (thick->right, thin->left)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.49433333333333335,
+          "mean_steps": 5.261294672960216,
+          "p95_steps": 10.0,
+          "false_confirm_rate": 0.012
+        },
+        "normal": {
+          "n": 2980,
+          "success_rate": 0.9895973154362416,
+          "mean_steps": 5.28382502543235,
+          "p95_steps": 10.0,
+          "false_confirm_rate": 0.01040268456375839
+        },
+        "reversed": {
+          "n": 3020,
+          "success_rate": 0.005629139072847682,
+          "mean_steps": 1.3529411764705883,
+          "p95_steps": 2.3999999999999986,
+          "false_confirm_rate": 0.013576158940397352
+        },
+        "start_thick": {
+          "n": 3582,
+          "success_rate": 0.4916247906197655,
+          "mean_steps": 5.855195911413969,
+          "p95_steps": 11.0,
+          "false_confirm_rate": 0.007537688442211055
+        },
+        "start_thin": {
+          "n": 2418,
+          "success_rate": 0.49834574028122414,
+          "mean_steps": 4.393360995850623,
+          "p95_steps": 9.0,
+          "false_confirm_rate": 0.018610421836228287
+        }
+      }
+    },
+    "narrow band + big steps (overshoot-prone)": {
+      "rl": {
+        "name": "RL agent (Q-learning)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9876666666666667,
+          "mean_steps": 9.83445831927101,
+          "p95_steps": 27.0,
+          "false_confirm_rate": 0.007833333333333333
+        },
+        "normal": {
+          "n": 3006,
+          "success_rate": 0.9870259481037924,
+          "mean_steps": 5.7303673744523085,
+          "p95_steps": 18.0,
+          "false_confirm_rate": 0.009314703925482368
+        },
+        "reversed": {
+          "n": 2994,
+          "success_rate": 0.988309953239813,
+          "mean_steps": 13.949645150388644,
+          "p95_steps": 31.09999999999991,
+          "false_confirm_rate": 0.006346025384101536
+        },
+        "start_thick": {
+          "n": 3483,
+          "success_rate": 0.9896640826873385,
+          "mean_steps": 11.828256454888308,
+          "p95_steps": 29.0,
+          "false_confirm_rate": 0.006029285099052541
+        },
+        "start_thin": {
+          "n": 2517,
+          "success_rate": 0.9849026618990863,
+          "mean_steps": 7.062121823315853,
+          "p95_steps": 22.0,
+          "false_confirm_rate": 0.010329757647993643
+        }
+      },
+      "hand": {
+        "name": "hand-written gradient rule",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9883333333333333,
+          "mean_steps": 10.058347386172008,
+          "p95_steps": 28.0,
+          "false_confirm_rate": 0.006666666666666667
+        },
+        "normal": {
+          "n": 2992,
+          "success_rate": 0.9896390374331551,
+          "mean_steps": 6.011482607227288,
+          "p95_steps": 20.0,
+          "false_confirm_rate": 0.007352941176470588
+        },
+        "reversed": {
+          "n": 3008,
+          "success_rate": 0.9870345744680851,
+          "mean_steps": 14.094307847760188,
+          "p95_steps": 32.0,
+          "false_confirm_rate": 0.005984042553191489
+        },
+        "start_thick": {
+          "n": 3504,
+          "success_rate": 0.988013698630137,
+          "mean_steps": 12.134315424610053,
+          "p95_steps": 30.0,
+          "false_confirm_rate": 0.005707762557077625
+        },
+        "start_thin": {
+          "n": 2496,
+          "success_rate": 0.9887820512820513,
+          "mean_steps": 7.146272285251215,
+          "p95_steps": 21.0,
+          "false_confirm_rate": 0.008012820512820512
+        }
+      },
+      "naive": {
+        "name": "naive fixed rule (thick->right, thin->left)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.5001666666666666,
+          "mean_steps": 4.2842385871376205,
+          "p95_steps": 9.0,
+          "false_confirm_rate": 0.009666666666666667
+        },
+        "normal": {
+          "n": 3011,
+          "success_rate": 0.9926934573231485,
+          "mean_steps": 4.296420207427233,
+          "p95_steps": 9.0,
+          "false_confirm_rate": 0.0073065426768515445
+        },
+        "reversed": {
+          "n": 2989,
+          "success_rate": 0.004014720642355303,
+          "mean_steps": 1.25,
+          "p95_steps": 2.4499999999999993,
+          "false_confirm_rate": 0.012044161927065908
+        },
+        "start_thick": {
+          "n": 3661,
+          "success_rate": 0.49221524173723025,
+          "mean_steps": 4.773584905660377,
+          "p95_steps": 10.0,
+          "false_confirm_rate": 0.0071018847309478285
+        },
+        "start_thin": {
+          "n": 2339,
+          "success_rate": 0.5126122274476272,
+          "mean_steps": 3.548790658882402,
+          "p95_steps": 8.0,
+          "false_confirm_rate": 0.013681060282171868
+        }
+      }
+    },
+    "rule confirms only 70% of true monolayers": {
+      "rl": {
+        "name": "RL agent (Q-learning)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.979,
+          "mean_steps": 13.286687095675859,
+          "p95_steps": 37.0,
+          "false_confirm_rate": 0.006666666666666667
+        },
+        "normal": {
+          "n": 3023,
+          "success_rate": 0.9904068805822032,
+          "mean_steps": 7.683032732130928,
+          "p95_steps": 22.0,
+          "false_confirm_rate": 0.005292755540853457
+        },
+        "reversed": {
+          "n": 2977,
+          "success_rate": 0.9674168626133691,
+          "mean_steps": 19.112152777777776,
+          "p95_steps": 40.0,
+          "false_confirm_rate": 0.008061807188444743
+        },
+        "start_thick": {
+          "n": 3593,
+          "success_rate": 0.9707765098803228,
+          "mean_steps": 16.34604357798165,
+          "p95_steps": 40.0,
+          "false_confirm_rate": 0.0064013359309769
+        },
+        "start_thin": {
+          "n": 2407,
+          "success_rate": 0.9912754466140423,
+          "mean_steps": 8.81433361274099,
+          "p95_steps": 20.0,
+          "false_confirm_rate": 0.007062733693394266
+        }
+      },
+      "hand": {
+        "name": "hand-written gradient rule",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.978,
+          "mean_steps": 13.632072256305385,
+          "p95_steps": 37.0,
+          "false_confirm_rate": 0.005833333333333334
+        },
+        "normal": {
+          "n": 3014,
+          "success_rate": 0.9903782349037823,
+          "mean_steps": 7.944053601340033,
+          "p95_steps": 24.0,
+          "false_confirm_rate": 0.0043132050431320505
+        },
+        "reversed": {
+          "n": 2986,
+          "success_rate": 0.9655056932350972,
+          "mean_steps": 19.5213319458897,
+          "p95_steps": 42.0,
+          "false_confirm_rate": 0.007367716008037508
+        },
+        "start_thick": {
+          "n": 3656,
+          "success_rate": 0.9688183807439825,
+          "mean_steps": 16.719367588932805,
+          "p95_steps": 42.0,
+          "false_confirm_rate": 0.005470459518599562
+        },
+        "start_thin": {
+          "n": 2344,
+          "success_rate": 0.992320819112628,
+          "mean_steps": 8.930782459157351,
+          "p95_steps": 21.0,
+          "false_confirm_rate": 0.0063993174061433445
+        }
+      },
+      "naive": {
+        "name": "naive fixed rule (thick->right, thin->left)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.5018333333333334,
+          "mean_steps": 6.085685818664896,
+          "p95_steps": 12.0,
+          "false_confirm_rate": 0.01
+        },
+        "normal": {
+          "n": 3011,
+          "success_rate": 0.9950182663566921,
+          "mean_steps": 6.108477970627503,
+          "p95_steps": 12.0,
+          "false_confirm_rate": 0.004981733643307871
+        },
+        "reversed": {
+          "n": 2989,
+          "success_rate": 0.005018400802944129,
+          "mean_steps": 1.5333333333333334,
+          "p95_steps": 2.299999999999999,
+          "false_confirm_rate": 0.015055202408832385
+        },
+        "start_thick": {
+          "n": 3647,
+          "success_rate": 0.49876610913079245,
+          "mean_steps": 6.799890049477735,
+          "p95_steps": 13.0,
+          "false_confirm_rate": 0.006306553331505347
+        },
+        "start_thin": {
+          "n": 2353,
+          "success_rate": 0.506587335316617,
+          "mean_steps": 4.995805369127517,
+          "p95_steps": 10.0,
+          "false_confirm_rate": 0.01572460688482788
+        }
+      }
+    },
+    "empty glass often missed (70%)": {
+      "rl": {
+        "name": "RL agent (Q-learning)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9703333333333334,
+          "mean_steps": 13.289591205771213,
+          "p95_steps": 37.0,
+          "false_confirm_rate": 0.007166666666666667
+        },
+        "normal": {
+          "n": 2965,
+          "success_rate": 0.9895446880269815,
+          "mean_steps": 7.158827539195637,
+          "p95_steps": 21.0,
+          "false_confirm_rate": 0.003709949409780776
+        },
+        "reversed": {
+          "n": 3035,
+          "success_rate": 0.9515650741350906,
+          "mean_steps": 19.518005540166204,
+          "p95_steps": 42.65000000000009,
+          "false_confirm_rate": 0.010543657331136738
+        },
+        "start_thick": {
+          "n": 3600,
+          "success_rate": 0.9616666666666667,
+          "mean_steps": 16.282784517619874,
+          "p95_steps": 42.0,
+          "false_confirm_rate": 0.006111111111111111
+        },
+        "start_thin": {
+          "n": 2400,
+          "success_rate": 0.9833333333333333,
+          "mean_steps": 8.898728813559321,
+          "p95_steps": 23.0,
+          "false_confirm_rate": 0.00875
+        }
+      },
+      "hand": {
+        "name": "hand-written gradient rule",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9646666666666667,
+          "mean_steps": 13.327228749136143,
+          "p95_steps": 37.0,
+          "false_confirm_rate": 0.01
+        },
+        "normal": {
+          "n": 2982,
+          "success_rate": 0.9842387659289068,
+          "mean_steps": 7.480068143100511,
+          "p95_steps": 25.0,
+          "false_confirm_rate": 0.007042253521126761
+        },
+        "reversed": {
+          "n": 3018,
+          "success_rate": 0.9453280318091452,
+          "mean_steps": 19.342446547493868,
+          "p95_steps": 43.0,
+          "false_confirm_rate": 0.012922465208747515
+        },
+        "start_thick": {
+          "n": 3583,
+          "success_rate": 0.9570192576053587,
+          "mean_steps": 16.344123651210264,
+          "p95_steps": 42.0,
+          "false_confirm_rate": 0.007535584705554005
+        },
+        "start_thin": {
+          "n": 2417,
+          "success_rate": 0.9760033098882913,
+          "mean_steps": 8.941924544298432,
+          "p95_steps": 22.0,
+          "false_confirm_rate": 0.01365328920148945
+        }
+      },
+      "naive": {
+        "name": "naive fixed rule (thick->right, thin->left)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.49933333333333335,
+          "mean_steps": 5.414886515353805,
+          "p95_steps": 11.0,
+          "false_confirm_rate": 0.0415
+        },
+        "normal": {
+          "n": 2996,
+          "success_rate": 0.992656875834446,
+          "mean_steps": 5.446200403496974,
+          "p95_steps": 11.0,
+          "false_confirm_rate": 0.007343124165554072
+        },
+        "reversed": {
+          "n": 3004,
+          "success_rate": 0.007323568575233023,
+          "mean_steps": 1.1818181818181819,
+          "p95_steps": 2.0,
+          "false_confirm_rate": 0.0755659121171771
+        },
+        "start_thick": {
+          "n": 3613,
+          "success_rate": 0.4910047052311099,
+          "mean_steps": 6.111612175873732,
+          "p95_steps": 11.0,
+          "false_confirm_rate": 0.02740105175754221
+        },
+        "start_thin": {
+          "n": 2387,
+          "success_rate": 0.5119396732299958,
+          "mean_steps": 4.403436988543372,
+          "p95_steps": 9.0,
+          "false_confirm_rate": 0.06284038542103058
+        }
+      }
+    },
+    "long thick zone, far start": {
+      "rl": {
+        "name": "RL agent (Q-learning)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9566666666666667,
+          "mean_steps": 16.74128919860627,
+          "p95_steps": 44.0,
+          "false_confirm_rate": 0.008833333333333334
+        },
+        "normal": {
+          "n": 2997,
+          "success_rate": 0.983983983983984,
+          "mean_steps": 9.134621905730755,
+          "p95_steps": 30.0,
+          "false_confirm_rate": 0.009676343009676344
+        },
+        "reversed": {
+          "n": 3003,
+          "success_rate": 0.9294039294039294,
+          "mean_steps": 24.778573987817985,
+          "p95_steps": 48.0,
+          "false_confirm_rate": 0.007992007992007992
+        },
+        "start_thick": {
+          "n": 3552,
+          "success_rate": 0.9389076576576577,
+          "mean_steps": 19.86446776611694,
+          "p95_steps": 48.0,
+          "false_confirm_rate": 0.0045045045045045045
+        },
+        "start_thin": {
+          "n": 2448,
+          "success_rate": 0.9824346405228758,
+          "mean_steps": 12.41039501039501,
+          "p95_steps": 28.0,
+          "false_confirm_rate": 0.01511437908496732
+        }
+      },
+      "hand": {
+        "name": "hand-written gradient rule",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.9493333333333334,
+          "mean_steps": 16.867099719101123,
+          "p95_steps": 45.0,
+          "false_confirm_rate": 0.009166666666666667
+        },
+        "normal": {
+          "n": 3000,
+          "success_rate": 0.9806666666666667,
+          "mean_steps": 9.409585316111489,
+          "p95_steps": 33.0,
+          "false_confirm_rate": 0.011
+        },
+        "reversed": {
+          "n": 3000,
+          "success_rate": 0.918,
+          "mean_steps": 24.83369644153958,
+          "p95_steps": 49.0,
+          "false_confirm_rate": 0.007333333333333333
+        },
+        "start_thick": {
+          "n": 3620,
+          "success_rate": 0.9276243093922651,
+          "mean_steps": 19.949970220369266,
+          "p95_steps": 49.0,
+          "false_confirm_rate": 0.005248618784530387
+        },
+        "start_thin": {
+          "n": 2380,
+          "success_rate": 0.9823529411764705,
+          "mean_steps": 12.439264328485885,
+          "p95_steps": 29.0,
+          "false_confirm_rate": 0.015126050420168067
+        }
+      },
+      "naive": {
+        "name": "naive fixed rule (thick->right, thin->left)",
+        "all": {
+          "n": 6000,
+          "success_rate": 0.4965,
+          "mean_steps": 6.315206445115811,
+          "p95_steps": 12.0,
+          "false_confirm_rate": 0.0075
+        },
+        "normal": {
+          "n": 2986,
+          "success_rate": 0.993636972538513,
+          "mean_steps": 6.335692618806876,
+          "p95_steps": 12.0,
+          "false_confirm_rate": 0.006363027461486939
+        },
+        "reversed": {
+          "n": 3014,
+          "success_rate": 0.003981420039814201,
+          "mean_steps": 1.25,
+          "p95_steps": 2.4499999999999993,
+          "false_confirm_rate": 0.008626410086264101
+        },
+        "start_thick": {
+          "n": 3649,
+          "success_rate": 0.4878048780487805,
+          "mean_steps": 6.665168539325843,
+          "p95_steps": 12.0,
+          "false_confirm_rate": 0.004658810633050151
+        },
+        "start_thin": {
+          "n": 2351,
+          "success_rate": 0.509995746490855,
+          "mean_steps": 5.795663052543786,
+          "p95_steps": 11.0,
+          "false_confirm_rate": 0.011909825606125054
+        }
+      }
+    }
+  },
+  "all_checks_passed": true,
+  "rule_shield": "AWAY / CROSSED / EMPTY: the operator's gradient rule decides",
+  "train_seconds": 578.6297175000072
+}
