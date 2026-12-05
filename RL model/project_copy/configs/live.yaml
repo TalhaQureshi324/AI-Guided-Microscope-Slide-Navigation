@@ -1,0 +1,254 @@
+# Live-camera perception configuration (spec sections 4, 10-13, 18-21, 42).
+# Every experimental value is a PROTOTYPE threshold, not a medical constant.
+
+# ---- source -----------------------------------------------------------------
+source: camera:0            # camera:<idx|url>[?backend=msmf|dshow] | video:<path> | image:<path>
+# NATIVE-FIRST (0 = do not force): open the camera in its default mode.
+# Forcing an unsupported mode (e.g. 1920x1080 on an 800x448 sensor) yields a
+# dead 0x0 device. This microscope's verified modes (list_cameras
+# --probe-resolutions 0:dshow): native 800x448 and 1280x720 both stream;
+# 1920x1080 does NOT. Set explicit values only after probing.
+camera_width: 0
+camera_height: 0
+camera_fps: 0.0             # 0 = do not force (device-reported fps may be 0 - legal)
+camera_backend: auto        # auto | msmf | dshow  (auto = first backend that streams)
+capture_buffer_size: 1      # latest-frame bias: keep OpenCV's queue tiny
+video_realtime: true        # video replay at native pace (regression mode)
+video_loop: false
+
+# ---- live field controller (motion states, spec sections 8-11) --------------
+moving_disp_thresh_px: 8.0  # per-frame displacement that counts as MOVING
+stationary_frames: 6        # consecutive still frames before STATIONARY
+settle_frames: 4            # extra frames after stop before a field is captured
+motion_threshold_px: 240     # accumulated displacement for a NEW_FIELD,
+                             # calibrated at 1920 px width (~8 RBC diameters,
+                             # cells ~30 px). AUTO-SCALED to the actual camera
+                             # width at runtime, so USB cameras that grant
+                             # 800x448 or other modes keep the same physical
+                             # meaning (~8 cell diameters).
+min_interval_sec: 1.0       # safety rate limit (movement is the primary trigger)
+heartbeat_sec: 20.0         # re-analyze a long-stationary field occasionally
+blur_guard: 5.0             # gross motion-blur gate (native-equivalent Lap var)
+
+# ---- fast screening (spec §12) ----------------------------------------------
+fast_screen_work_width: 480
+thick_occupancy_min: 0.62
+thin_occupancy_max: 0.25
+thick_edge_density_min: 0.35
+thin_edge_density_max: 0.08
+
+# ---- Cellpose worker (spec sections 13-14, 31) -------------------------------
+model_name: cpsam_v2
+gpu: auto
+use_bfloat16: false         # GTX 1080 Ti has no native bfloat16
+cellprob_threshold: 0.0
+flow_threshold: 0.4
+min_size: 15
+diameter: null
+normalize: true
+# null = native resolution. 1280 or 960 = reduced-resolution inference
+# (spec §31 benchmark). Density is computed on native-upscaled masks so the
+# prototype count gate stays comparable.
+cellpose_width: null
+cellpose_mode: benchmark    # benchmark = every accepted field | hybrid = only screen-UNCERTAIN
+
+# ---- feature modes (spec sections 29-30) -------------------------------------
+feature_mode: live          # live | detailed  (hotkey L toggles at runtime)
+merge_analysis_live: false  # false: DT merge diagnostics only in detailed mode
+                            # (classification/score do NOT use merge flags -
+                            # measured identical decisions; see benchmark)
+
+# ---- field features / decision (identical to the video prototype) ------------
+valid_roi_margin: 0.10
+contact_margin_fraction: 0.15
+neighbor_distance_threshold: 1.5
+large_cluster_min_cells: 30
+uniformity_grid: 4
+# FOV reference for density normalisation: RBC density is reported per
+# reference-frame Mpx so a smaller camera sampling the SAME optical field
+# (verified: ~1000 cells at 800x448, same as the 1080p baseline) keeps the
+# score's density component meaningful. Must match the camera that produced
+# the score ranges below (the 1920x1080 static baseline).
+reference_frame: [1920, 1080]
+small_area_factor: 0.35
+wbc_area_factor: 3.5
+merge_area_factor_min: 1.6
+merge_solidity_max: 0.90
+merge_elongation_min: 1.5
+merge_min_signals: 2
+
+monolayer_score_cfg:
+  density_lo: 450.0
+  density_hi: 560.0
+  density_wing: 150.0
+  coverage_lo: 0.33
+  coverage_hi: 0.42
+  coverage_wing: 0.12
+  spacing_lo: 0.95
+  spacing_hi: 1.10
+  spacing_wing: 0.30
+  uniformity_cv_ref: 0.25
+  weights:
+    comp_density: 0.25
+    comp_coverage: 0.20
+    comp_spacing: 0.20
+    comp_low_crowding: 0.15
+    comp_low_clustering: 0.10
+    comp_uniformity: 0.10
+
+classification_cfg:
+  prototype_count_min: 800    # operator gate: 800-1000 is monolayer    # operator gate 2026-11-25: monolayer = 850-1000 RBCs
+  prototype_count_max: 1000
+  min_signals: 2
+  count_priority_mode: true
+  prototype_count_margin: 15     # absorb 1-cell count jitter at the gate edge       # 2026-11-25: count in 800-1000 -> MONOLAYER,
+                                  # other parameters can never overrule it
+  thick_coverage_min: 0.45
+  # gross-occupancy override: pre-Cellpose screen dark-foreground
+  # fraction at/above which the field is TOO_THICK without needing
+  # a second signal (clumped networks defeat segmentation; see
+  # classify_field). Active only when occupancy is passed in
+  # (live pipeline passes it; older offline drivers do not).
+  thick_occupancy_min: 0.55
+  thick_degree_min: 1.8
+  thick_cluster_frac_min: 0.75
+  thin_coverage_max: 0.25
+  thin_nn_norm_min: 1.35
+  monolayer_score_min: 0.60
+
+temporal_alpha: 0.4
+temporal_window: 5
+monolayer_score_min: 0.60
+
+# ---- analysis jobs & workers (Phase G1-G8) -----------------------------------
+analysis:
+  gpu_workers: 1               # concurrent Cellpose models - BENCHMARK before
+                               # raising (each ~3.1 GB VRAM on the 1080 Ti)
+  cpu_feature_workers: 2       # parallel feature/merge analysis (CPU stage)
+max_manual_queue: 20           # manual captures are never silently discarded;
+                               # when full, CAPTURE is refused loudly
+auto_analysis_enabled: true    # Auto Analyze ON at launch (toggle in the GUI)
+manual_analysis:
+  detailed_features: true      # manual captures always get the full treatment
+  merge_analysis: true         # incl. DT merge suspects (orange outlines)
+
+# ---- semantic monolayer confidence grid (Phase 11) ---------------------------
+# Every registered field contributes evidence to the cells it covers,
+# weighted by registration confidence: MONOLAYER fields push the cell
+# toward green with their score; other classes dilute it. Green mask
+# requires >= min_votes observations AND conf >= green threshold - a
+# single borderline field can never paint a huge green area. The map
+# reflects accumulated evidence; revisits that disagree flag CONFLICTING
+# EVIDENCE instead of silently erasing.
+semantic:
+  cell_fraction: 0.125
+  green_conf_thr: 0.5
+  min_votes: 2
+  monolayer_weight: 1.0
+  other_weight: 1.0
+
+# ---- coverage / overlap controller (Phase 8) ---------------------------------
+# Experimental target band for overlap IN THE DIRECTION OF TRAVEL between
+# neighboring captures. Not hard-coded; recalibrate with labeled scans.
+coverage:
+  target_overlap_min: 0.20
+  target_overlap_max: 0.30
+  duplicate_overlap_threshold: 0.90   # ALREADY SCANNED / skip duplicate AUTO
+  gap_risk_threshold: 0.35            # informational (state color)
+  preview_every_n_frames: 5
+  skip_duplicate_auto: true           # Phase 8 §5: don't waste Cellpose
+
+# ---- raster / multi-sweep navigation (Phase 12) -------------------------------
+# Human navigation assistant for a boustrophedon (lawnmower) pattern:
+# row sweeps alternate direction; vertical STEP DOWN between rows targets
+# its own overlap band. Motors are never controlled.
+raster:
+  target_overlap_min: 0.20            # horizontal, within a row
+  target_overlap_max: 0.30
+  vertical_target_min: 0.15           # vertical, when stepping down a row
+  vertical_target_max: 0.30
+  auto_alternate: true                # sweep 1 L2R, sweep 2 R2L, ...
+
+# ---- high-mag exploration (Phase 13) -----------------------------------------
+# FINALIZE SURVEY MAP freezes the low-mag survey into survey_final/ (mosaic,
+# coverage, monolayer mask, placements/transforms, calibration). After that,
+# higher objectives reuse the SAME physical slide coordinates:
+#   physical_um = scan_px * pixels_per_micron(reference objective).
+# pixels_per_micron values below are ESTIMATES until calibrated with a stage
+# micrometer - the objective RATIOS (what the coordinate transform uses) are
+# what matter most; edit them after calibration, per objective/setup.
+survey:
+  reference_objective: "40x"          # operator surveys at 40x (2026-12-02)
+  objectives:
+    "10x": {pixels_per_micron: 1.0, source: estimated}
+    "40x": {pixels_per_micron: 4.0, source: estimated}
+    # 100x ratio MEASURED by the SIFT cross-magnification experiment
+    # (SIFT Approach/, 2026-10-14): 2.45x vs 40x (nominal 2.5x)
+    "100x": {pixels_per_micron: 9.8, source: "measured SIFT ratio 2.45x vs 40x"}
+  near_edge_um: 120                   # INSIDE/NEAR EDGE band width (§5)
+  revisit_count: 6                    # points per GENERATE (§6)
+  revisit_min_sep_cells: 3.0          # min grid separation between points
+  relocate_match_width: 160           # template width for mosaic matching (§7)
+  relocate_min_response: 0.45         # below this = NOT FOUND (honest, §8)
+
+
+# ---- RGB mosaic (Phase 9) ----------------------------------------------------
+# The stitched smear image lives in scan coordinates (Phase 5 zoom rule
+# applies); semantic colors stay on the scan map, never in this canvas.
+mosaic_feather_fraction: 0.15   # edge feather width as fraction of tile size
+mosaic_overview_max_width: 560  # downsampled overview for the GUI mini-map
+
+# ---- frame registration (Phase 7) --------------------------------------------
+# Translation-only primary model (phase correlation); ORB translation as
+# fallback; confidence states GOOD/WEAK/FAILED. Failed fields never enter
+# the trusted map. Work width = registration image downscale (px).
+registration:
+  invert_map_x: true            # 2026-11-25: horizontal was inverted
+  invert_map_y: false           # 2026-12-02: vertical was CORRECT before - keep raw
+  motion_deadband_px: 2.0       # parked jitter below this never accumulates
+  work_width: 480
+  phase_good: 0.22
+  phase_weak: 0.12
+  orb_good_matches: 15
+  orb_good_inlier: 0.5
+  orb_weak_matches: 8
+  orb_weak_inlier: 0.35
+  max_jump_frac: 1.6        # displacement beyond 1.6 x frame diag = implausible
+  drift_warn_px: 300        # revisit disagreement -> POSE_DRIFT_WARNING
+  search_radius_frac: 1.3   # loop-closure search radius (x frame diag)
+  max_prep_cache: 30        # prep'd reference frames kept in memory
+
+# ---- persistent monolayer layer (Phase 3) ------------------------------------
+scan_map:
+  green_min_reg_confidence: 0.5   # boundary green from confident fields only
+  contradictions_to_demote: 2   # conservative: repeated majority contradictions
+  overlap_min_fraction: 0.25    # meaningful overlap with an existing footprint
+  human_label_weight: 2         # operator evidence counts double
+  # Phase 4 continuous boundary: spatial confidence grid over the monolayer
+  # layer -> binary mask -> MODEST cleanup only (small-gap closing,
+  # tiny-island removal) -> cv2 outer contours. Cell size scales with the
+  # median footprint (cell = width * boundary_cell_fraction).
+  boundary_cell_fraction: 0.125
+  boundary_close_cells: 2
+  boundary_min_region_cells: 4
+
+# ---- navigation state machine (Phase 2) --------------------------------------
+# Experimental prototype values - enter must be ABOVE exit (hysteresis) so
+# the GUI cannot flicker between states. Count is never an input: the
+# machine runs on the multi-feature smoothed Monolayer Score of FRESH
+# automatic fields only.
+navigation:
+  enter_score: 0.65
+  exit_score: 0.45
+  enter_consecutive_fields: 2
+  exit_consecutive_fields: 2
+
+# ---- result freshness (spec §15-16) -------------------------------------------
+result_stale_displacement: 160.0   # px of movement that voids a result
+result_stale_seconds: 25.0
+
+# ---- session outputs (spec §36) ------------------------------------------------
+outputs_root: outputs
+save_keyframes: true
+save_overlays: true
+save_masks: false            # heavy; enable for dataset collection
