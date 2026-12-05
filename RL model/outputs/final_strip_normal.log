@@ -1,0 +1,26 @@
+C:\AI-Guided Microscope Slide Navigation\external\cellpose\cellpose\models.py:67: FutureWarning: You are using `torch.load` with `weights_only=False` (the current default value), which uses the default pickle module implicitly. It is possible to construct malicious pickle data which will execute arbitrary code during unpickling (See https://github.com/pytorch/pytorch/blob/main/SECURITY.md#untrusted-models for more details). In a future release, the default value for `weights_only` will be flipped to `True`. This limits the functions that could be executed during unpickling. Arbitrary objects will no longer be allowed to be loaded via this mode unless they are explicitly allowlisted by the user via `torch.serialization.add_safe_globals`. We recommend you start setting `weights_only=True` for any use case where you don't have full control of the loaded file. Please open an issue on GitHub for any issues related to this experimental feature.
+  dict = torch.load(pretrained_model, map_location=torch.device("cpu"), mmap=True)
+[   15s] fields   3 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[   30s] fields   5 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[   45s] fields   6 | mode SEARCH  -     | STOP ON A FIELD TO START
+[   60s] fields   8 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[   75s] fields  10 | mode SEARCH  -     | STOP ON A FIELD TO START
+[   90s] fields  11 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[  105s] fields  14 | mode MAPPING RIGHT | MONOLAYER - MOVE RIGHT →
+[  121s] fields  16 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[  136s] fields  17 | mode SEARCH  -     | STOP ON A FIELD TO START
+[  151s] fields  19 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[  166s] fields  22 | mode SEARCH  -     | STOP ON A FIELD TO START
+[  181s] fields  22 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[  196s] fields  25 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+[  211s] fields  28 | mode SEARCH  HOLD  | HOLD STILL - CHECKING FOR MONOLAYER
+
+=== virtual-stage episodes ===
+  #1 start THIN  x= 7303 | moves  5: L L L L L | confirmed in zone MONO  after 2 moves | mapped
+  #2 start MONO  x= 6013 | moves  3: L L L | confirmed in zone MONO  after 0 moves | mapped
+  #3 start MONO  x= 3918 | moves  6: L R R R R R | confirmed in zone MONO  after 3 moves | mapped
+  #4 start MONO  x= 4287 | moves  4: L R R R | confirmed in zone MONO  after 0 moves | mapped
+  #5 start THICK x= 2145 | moves  8: R R R R R R R R | confirmed in zone MONO  after 5 moves | -
+fields analysed: 30 | scan map: {'fields': 8, 'confirmed_monolayer': 3, 'blocks': 1, 'block_area_px2': 759612.3563261835}
+session files  : C:\AI-Guided Microscope Slide Navigation\RL model\outputs\sessions\final_strip_normal
+exit=0

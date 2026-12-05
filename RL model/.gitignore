@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+
+# The repository-root .gitignore ignores every "models/" folder (downloaded Cellpose
+# weights). The three small trained files the app needs are tracked here. The optional
+# CNN ensemble (12 MB, not deployed - weight 0) is not: train_classifier.py rebuilds it.
+!models/
+models/smear_cnn_ensemble.pt
+
+# The labelled dataset (rl_dataset.zip, 100 images, 28 MB) is not part of the repository.
+# Extract it to data/rl_dataset/ to run the virtual microscope or to retrain.
+data/
+
+# Run outputs: only the reports and the evidence that the README cites are tracked.
+outputs/*
+!outputs/classifier_report.json
+!outputs/policy_report.md
+!outputs/policy_report.json
+!outputs/policy_learning_curve.png
+!outputs/policy_full.log
+!outputs/hardcoded_pass_live.csv
+!outputs/train_features.log
+!outputs/final_strip_normal.log
+!outputs/final_strip_reversed.log
+!outputs/evidence/
+!outputs/sessions/
+outputs/sessions/*
+!outputs/sessions/final_strip_normal/
+!outputs/sessions/final_strip_reversed/

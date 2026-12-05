@@ -1,0 +1,85 @@
+[train] device=cuda no_cnn=True epochs=30 steps=20 batch=24
+[train] 100 images, slides=['S001', 'S002', 'S003'], classes: THIN: 33, MONO: 37, THICK: 30
+[train] feature model: 18 features ('occ', 'log_cells', 'cells_rel', 'large_frac', 'blob_area_cv', 'bg_main', 'hole_frac', 'gap_med', 'gap_p90', 'thick_med', 'grid_cv', 'edge_density', 'sharp_rel', 'grad_energy', 'tile_cv', 'dark_frac', 'dark_clump', 'lap_var')
+
+[fold] hold out S001: train 55 / test 45
+  [fold S001] clean accuracy: features + logistic regression  88.9%
+  feature-model confusion:
+  true\pred   THIN  MONO THICK
+  THIN          13     5     0
+  MONO           0    17     0
+  THICK          0     0    10
+
+[fold] hold out S002: train 75 / test 25
+  [fold S002] clean accuracy: features + logistic regression  60.0%
+  feature-model confusion:
+  true\pred   THIN  MONO THICK
+  THIN           4     1     0
+  MONO           0     2     8
+  THICK          0     1     9
+
+[fold] hold out S003: train 70 / test 30
+  [fold S003] clean accuracy: features + logistic regression 100.0%
+  feature-model confusion:
+  true\pred   THIN  MONO THICK
+  THIN          10     0     0
+  MONO           0    10     0
+  THICK          0     0    10
+
+[CV] leave-one-slide-out, pooled over the 3 folds (clean frames):
+  features + logistic regression             accuracy  85.0%   per-class THIN/MONO/THICK = 82/78/97
+  features confusion (rows = truth):
+  true\pred   THIN  MONO THICK
+  THIN          27     6     0
+  MONO           0    29     8
+  THICK          0     1    29
+  level calibration (models/level_scale.json): {'thin': 0.8134647655724303, 'mono': 1.0013967161116453, 'thick': 1.1366964426475066}
+  held-out level of true THIN : mean 0.81  std 0.10  min 0.70  max 1.00
+  held-out level of true MONO : mean 1.00  std 0.05  min 0.91  max 1.12
+  held-out level of true THICK: mean 1.14  std 0.05  min 1.05  max 1.23
+
+[CV] robustness to bad captures (mean accuracy over folds, %):
+  perturbation  features + logistic regres
+  clean                              83.0%
+  dark                               84.3%
+  bright                             88.9%
+  low_contrast                       83.0%
+  high_contrast                      83.0%
+  gamma_dark                         81.6%
+  gamma_bright                       88.3%
+  uneven_light                       82.6%
+  colour_cast                        84.3%
+  blurry                             80.3%
+  noisy                              83.3%
+  jpeg                               81.0%
+  all_bad                            81.0%
+
+[CV] CNN skipped (--no-cnn): the feature model alone is deployed (w_cnn = 0)
+
+[final] CNN training skipped; existing CNN weights (if any) kept in C:\AI-Guided Microscope Slide Navigation\RL model\models\smear_cnn_ensemble.pt
+  feature model (all slides)
+[final] saved C:\AI-Guided Microscope Slide Navigation\RL model\models\smear_feature_lr.npz
+  feature coefficients (standardised, tanh-squashed features):
+    THIN : grid_cv=+0.08, gap_p90=+0.08, occ=-0.08, tile_cv=+0.08, gap_med=+0.07
+    MONO : dark_clump=-0.10, cells_rel=+0.08, log_cells=+0.07, grad_energy=+0.06, large_frac=-0.06
+    THICK: edge_density=-0.08, log_cells=-0.08, large_frac=+0.07, sharp_rel=-0.06, tile_cv=-0.05
+[final] live classifier: feature model only (18 hand-designed features)
+[final] TRAINING-FRAME accuracy (in-sample, optimistic):
+  features + logistic regression              91.0%   per-class 85/97/90
+  confusion (rows = truth):
+  true\pred   THIN  MONO THICK
+  THIN          28     4     1
+  MONO           0    36     1
+  THICK          0     3    27
+[final] 9 training frames the classifier still disagrees with (label noise candidates):
+  BS_MONO_S002_I007.jpg    label=MONO  pred=THICK cnn=None  features=THICK THIN=0.23 MONO=0.36 THICK=0.40
+  BS_THICK_S002_I016.jpg   label=THICK pred=MONO  cnn=None  features=MONO  THIN=0.23 MONO=0.42 THICK=0.35
+  BS_THICK_S002_I017.jpg   label=THICK pred=MONO  cnn=None  features=MONO  THIN=0.24 MONO=0.45 THICK=0.32
+  BS_THICK_S002_I018.jpg   label=THICK pred=MONO  cnn=None  features=MONO  THIN=0.22 MONO=0.40 THICK=0.38
+  BS_THIN_S001_I032.jpg    label=THIN  pred=MONO  cnn=None  features=MONO  THIN=0.30 MONO=0.47 THICK=0.23
+  BS_THIN_S001_I038.jpg    label=THIN  pred=MONO  cnn=None  features=MONO  THIN=0.36 MONO=0.40 THICK=0.23
+  BS_THIN_S001_I039.jpg    label=THIN  pred=MONO  cnn=None  features=MONO  THIN=0.32 MONO=0.45 THICK=0.23
+  BS_THIN_S002_I004.jpg    label=THIN  pred=THICK cnn=None  features=THICK THIN=0.33 MONO=0.31 THICK=0.36
+  BS_THIN_S002_I005.jpg    label=THIN  pred=MONO  cnn=None  features=MONO  THIN=0.30 MONO=0.41 THICK=0.29
+[final] live inference: 27.9 ms/frame on cuda (feature model only (18 hand-designed features))
+[done] report -> C:\AI-Guided Microscope Slide Navigation\RL model\outputs\classifier_report.json
