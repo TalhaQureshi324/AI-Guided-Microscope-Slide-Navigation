@@ -1,0 +1,8 @@
+# The deck's build scripts and figures, not Python build artifacts (the root .gitignore ignores "build/").
+!build/
+
+# Safety copies of the deck from before it was rebuilt; kept locally, not part of the repository.
+*backup*.pptx
+
+# Raw frames captured by build/rl_ext/run_capture.py: hundreds of screenshots (445 MB).
+build/rl_ext/runs/
